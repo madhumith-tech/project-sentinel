@@ -1,0 +1,140 @@
+"""FastAPI application entrypoint, lifespan management, and global handlers."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from app.api.health import router as health_router
+from app.core.config import Settings, configure_logging, get_settings
+from app.core.database import create_db_engine, create_session_factory
+from app.schemas.health import ErrorResponse, RootInfoResponse
+
+logger = logging.getLogger(__name__)
+
+
+def _build_lifespan(settings: Settings):
+    """Create the FastAPI lifespan context manager bound to validated settings."""
+
+    @asynccontextmanager
+    async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        configure_logging(settings.LOG_LEVEL)
+        engine = create_db_engine(settings)
+        session_factory = create_session_factory(engine)
+
+        application.state.settings = settings
+        application.state.db_engine = engine
+        application.state.session_factory = session_factory
+
+        logger.info(
+            "Starting %s v%s in %s environment",
+            settings.APP_NAME,
+            settings.APP_VERSION,
+            settings.ENVIRONMENT,
+        )
+        try:
+            yield
+        finally:
+            logger.info("Shutting down %s; disposing database engine", settings.APP_NAME)
+            engine.dispose()
+
+    return lifespan
+
+
+def _register_exception_handlers(application: FastAPI) -> None:
+    """Register consistent JSON exception handlers with no stack-trace leakage."""
+
+    @application.exception_handler(RequestValidationError)
+    async def validation_exception_handler(
+        request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        logger.warning(
+            "Request validation error on %s %s (%d errors)",
+            request.method,
+            request.url.path,
+            len(exc.errors()),
+        )
+        payload = ErrorResponse(detail="Request validation failed.")
+        return JSONResponse(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            content=payload.model_dump(),
+        )
+
+    @application.exception_handler(StarletteHTTPException)
+    async def http_exception_handler(
+        request: Request, exc: StarletteHTTPException
+    ) -> JSONResponse:
+        logger.warning(
+            "HTTP %s on %s %s: %s",
+            exc.status_code,
+            request.method,
+            request.url.path,
+            exc.detail,
+        )
+        payload = ErrorResponse(detail=str(exc.detail))
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=payload.model_dump(),
+        )
+
+    @application.exception_handler(Exception)
+    async def unhandled_exception_handler(
+        request: Request, exc: Exception
+    ) -> JSONResponse:
+        logger.exception(
+            "Unhandled error on %s %s: %s",
+            request.method,
+            request.url.path,
+            type(exc).__name__,
+        )
+        payload = ErrorResponse(detail="Internal server error.")
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content=payload.model_dump(),
+        )
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    """Create and configure the Project Sentinel FastAPI application."""
+    resolved_settings = settings if settings is not None else get_settings()
+    configure_logging(resolved_settings.LOG_LEVEL)
+
+    application = FastAPI(
+        title=resolved_settings.APP_NAME,
+        description=resolved_settings.APP_DESCRIPTION,
+        version=resolved_settings.APP_VERSION,
+        lifespan=_build_lifespan(resolved_settings),
+    )
+
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=resolved_settings.CORS_ORIGINS,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["*"],
+    )
+
+    _register_exception_handlers(application)
+    application.include_router(health_router)
+
+    @application.get("/", response_model=RootInfoResponse, tags=["Meta"])
+    def root(request: Request) -> RootInfoResponse:
+        active_settings: Settings = request.app.state.settings
+        return RootInfoResponse(
+            name=active_settings.APP_NAME,
+            description=active_settings.APP_DESCRIPTION,
+            version=active_settings.APP_VERSION,
+            environment=active_settings.ENVIRONMENT,
+        )
+
+    return application
+
+
+app = create_app()
