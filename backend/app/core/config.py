@@ -38,10 +38,12 @@ class Settings(BaseSettings):
     ENVIRONMENT: str = "development"
     LOG_LEVEL: str = "INFO"
     PORT: int = Field(default=8000, ge=1, le=65535)
+    RENDER: bool = False
 
     CORS_ORIGINS: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: ["http://localhost:5173"]
     )
+    CORS_ORIGIN_REGEX: str | None = None
 
     # Database settings: provide DATABASE_URL directly or all POSTGRES_* connection parts.
     POSTGRES_HOST: str | None = None
@@ -118,6 +120,9 @@ class Settings(BaseSettings):
     @classmethod
     def validate_http_url(cls, value: str) -> str:
         cleaned = value.strip().rstrip("/")
+        if cleaned and "://" not in cleaned:
+            scheme = "https://" if ".onrender.com" in cleaned else "http://"
+            cleaned = f"{scheme}{cleaned}"
         if not (cleaned.startswith("http://") or cleaned.startswith("https://")):
             raise ValueError(
                 f"URL must start with http:// or https://. Got '{value}'."
@@ -186,6 +191,11 @@ class Settings(BaseSettings):
     def validate_database_configuration(self) -> "Settings":
         if self.DATABASE_URL is not None and self.DATABASE_URL.strip():
             url = self.DATABASE_URL.strip()
+            if self.RENDER:
+                if url.startswith("postgres://"):
+                    url = "postgresql+psycopg://" + url[len("postgres://") :]
+                elif url.startswith("postgresql://"):
+                    url = "postgresql+psycopg://" + url[len("postgresql://") :]
             if not url.startswith("postgresql+psycopg://"):
                 raise ValueError(
                     "DATABASE_URL must use the 'postgresql+psycopg://' scheme."

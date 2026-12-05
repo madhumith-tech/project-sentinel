@@ -69,6 +69,7 @@ docker compose --profile traffic up -d traffic-generator
 - **Frontend:** `http://localhost:5173`
 - **Sentinel API & Swagger:** `http://localhost:8000/docs`
 - **Demo Shop API & Swagger:** `http://localhost:8001/docs`
+- **Render + Vercel Cloud Deployment:** See [docs/render-deployment.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/render-deployment.md) and [render.yaml](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/render.yaml).
 
 Stop without deleting database volumes: `docker compose down`.
 

@@ -40,10 +40,12 @@ class DemoShopSettings(BaseSettings):
     LOG_LEVEL: str = "INFO"
     DEMO_SHOP_PORT: int = Field(default=8001, ge=1, le=65535)
     PORT: int | None = Field(default=None, ge=1, le=65535)
+    RENDER: bool = False
 
     CORS_ORIGINS: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: ["http://localhost:5173"]
     )
+    CORS_ORIGIN_REGEX: str | None = None
 
     # Demo Shop connects ONLY as demo_shop_app to demo_shop.
     DEMO_SHOP_DB_HOST: str | None = None
@@ -129,6 +131,11 @@ class DemoShopSettings(BaseSettings):
 
         if self.DEMO_SHOP_DATABASE_URL is not None and self.DEMO_SHOP_DATABASE_URL.strip():
             url = self.DEMO_SHOP_DATABASE_URL.strip()
+            if self.RENDER:
+                if url.startswith("postgres://"):
+                    url = "postgresql+psycopg://" + url[len("postgres://") :]
+                elif url.startswith("postgresql://"):
+                    url = "postgresql+psycopg://" + url[len("postgresql://") :]
             if not url.startswith("postgresql+psycopg://"):
                 raise ValueError(
                     "DEMO_SHOP_DATABASE_URL must use the 'postgresql+psycopg://' scheme."

@@ -1,0 +1,128 @@
+databases:
+  - name: sentinel-postgres
+    databaseName: sentinel
+    user: sentinel_user
+    plan: free
+
+  - name: demo-shop-postgres
+    databaseName: demo_shop
+    user: demo_shop_app
+    plan: free
+
+services:
+  - type: web
+    name: sentinel-demo-shop
+    runtime: python
+    plan: free
+    rootDir: demo-shop
+    buildCommand: pip install -r requirements.txt
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /api/v1/health/live
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: ENVIRONMENT
+        value: demo
+      - key: LOG_LEVEL
+        value: INFO
+      - key: FAULT_INJECTION_ENABLED
+        value: "true"
+      - key: FAULT_MAX_DURATION_SECONDS
+        value: "600"
+      - key: FAULT_DEFAULT_DURATION_SECONDS
+        value: "300"
+      - key: FAULT_MAX_LATENCY_SECONDS
+        value: "5.0"
+      - key: CORS_ORIGINS
+        value: http://localhost:5173
+      - key: CORS_ORIGIN_REGEX
+        value: https://.*\.vercel\.app
+      - key: DEMO_SHOP_DB_HOST
+        fromDatabase:
+          name: demo-shop-postgres
+          property: host
+      - key: DEMO_SHOP_DB_PORT
+        fromDatabase:
+          name: demo-shop-postgres
+          property: port
+      - key: DEMO_SHOP_DB_NAME
+        fromDatabase:
+          name: demo-shop-postgres
+          property: database
+      - key: DEMO_SHOP_DB_USER
+        fromDatabase:
+          name: demo-shop-postgres
+          property: user
+      - key: DEMO_SHOP_DB_PASSWORD
+        fromDatabase:
+          name: demo-shop-postgres
+          property: password
+
+  - type: web
+    name: sentinel-backend
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /api/v1/health/live
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: ENVIRONMENT
+        value: demo
+      - key: LOG_LEVEL
+        value: INFO
+      - key: CORS_ORIGINS
+        value: http://localhost:5173
+      - key: CORS_ORIGIN_REGEX
+        value: https://.*\.vercel\.app
+      - key: DEMO_SHOP_BASE_URL
+        fromService:
+          type: web
+          name: sentinel-demo-shop
+          property: host
+      - key: POSTGRES_HOST
+        fromDatabase:
+          name: sentinel-postgres
+          property: host
+      - key: POSTGRES_PORT
+        fromDatabase:
+          name: sentinel-postgres
+          property: port
+      - key: POSTGRES_DB
+        fromDatabase:
+          name: sentinel-postgres
+          property: database
+      - key: POSTGRES_USER
+        fromDatabase:
+          name: sentinel-postgres
+          property: user
+      - key: POSTGRES_PASSWORD
+        fromDatabase:
+          name: sentinel-postgres
+          property: password
+      - key: MONITORING_ENABLED
+        value: "true"
+      - key: MONITORING_INTERVAL_SECONDS
+        value: "5"
+      - key: MONITORING_REQUEST_TIMEOUT_SECONDS
+        value: "3"
+      - key: RECOVERY_OPERATOR_TOKEN
+        generateValue: true
+      - key: RECOVERY_EXECUTOR_SHARED_SECRET
+        generateValue: true
+      - key: ADAPTION_AI_ENABLED
+        value: "false"
+      - key: ADAPTION_API_KEY
+        sync: false
+      - key: ADAPTION_AI_MODEL
+        value: ""
+      - key: GEMINI_API_ENABLED
+        value: "false"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_AI_MODEL
+        value: gemini-2.5-flash
+      - key: AUTONOMOUS_RECOVERY_ENABLED
+        value: "false"

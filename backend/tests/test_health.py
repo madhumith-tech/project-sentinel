@@ -161,3 +161,34 @@ def test_global_exception_handler_returns_json_without_stack_trace() -> None:
     }
     assert "sensitive internal secret" not in response.text
     assert "Traceback" not in response.text
+
+
+def test_render_runtime_url_normalization_and_cors_regex() -> None:
+    render_settings = _make_test_settings(
+        RENDER=True,
+        DATABASE_URL="postgresql://user:pass@dpg-123.oregon-postgres.render.com/sentinel",
+        DEMO_SHOP_BASE_URL="sentinel-demo-shop.onrender.com",
+        CORS_ORIGIN_REGEX=r"https://.*\.vercel\.app",
+    )
+    assert render_settings.sqlalchemy_database_url.startswith("postgresql+psycopg://")
+    assert render_settings.DEMO_SHOP_BASE_URL == "https://sentinel-demo-shop.onrender.com"
+
+    internal_settings = _make_test_settings(
+        DEMO_SHOP_BASE_URL="sentinel-demo-shop:10000",
+    )
+    assert internal_settings.DEMO_SHOP_BASE_URL == "http://sentinel-demo-shop:10000"
+
+    app = create_app(render_settings)
+    with TestClient(app) as client:
+        preflight = client.options(
+            "/api/v1/health/live",
+            headers={
+                "Origin": "https://project-sentinel-preview.vercel.app",
+                "Access-Control-Request-Method": "GET",
+            },
+        )
+        assert preflight.status_code == 200
+        assert (
+            preflight.headers.get("access-control-allow-origin")
+            == "https://project-sentinel-preview.vercel.app"
+        )
