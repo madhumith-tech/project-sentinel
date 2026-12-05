@@ -308,7 +308,9 @@ export function IntelligencePage() {
           </div>
         )}
 
-        {insightsQuery.isError ? (
+        {insightsQuery.isLoading ? (
+          <div className="empty-panel">Loading insights...</div>
+        ) : insightsQuery.isError ? (
           <div className="alert-banner" role="alert">
             <div>
               <strong>Insights Unavailable</strong>
@@ -366,6 +368,9 @@ export function IntelligencePage() {
                             <button
                               type="button"
                               className="secondary-button"
+                              disabled={
+                                ackMutation.isPending || dismissMutation.isPending
+                              }
                               onClick={() => handleInsightAction("ack", ins.id)}
                             >
                               Acknowledge
@@ -374,6 +379,9 @@ export function IntelligencePage() {
                           <button
                             type="button"
                             className="secondary-button"
+                            disabled={
+                              ackMutation.isPending || dismissMutation.isPending
+                            }
                             onClick={() => handleInsightAction("dismiss", ins.id)}
                           >
                             Dismiss
@@ -404,7 +412,9 @@ export function IntelligencePage() {
             </p>
           </div>
         </div>
-        {effectivenessQuery.isError ? (
+        {effectivenessQuery.isLoading ? (
+          <div className="empty-panel">Loading recovery effectiveness...</div>
+        ) : effectivenessQuery.isError ? (
           <div className="alert-banner" role="alert">
             <div>
               <strong>Recovery Effectiveness Unavailable</strong>
@@ -482,7 +492,9 @@ export function IntelligencePage() {
             </p>
           </div>
         </div>
-        {servicesQuery.isError ? (
+        {servicesQuery.isLoading ? (
+          <div className="empty-panel">Loading service summaries...</div>
+        ) : servicesQuery.isError ? (
           <div className="alert-banner" role="alert">
             <div>
               <strong>Service Summary Unavailable</strong>

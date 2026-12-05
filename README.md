@@ -1,61 +1,128 @@
 # Project Sentinel
 
-Project Sentinel is an AI-powered application monitoring, incident investigation, and controlled recovery platform built incrementally as a modular monolith.
+Project Sentinel is a modular-monolith operations platform demonstrating end-to-end **monitoring, threshold detection, symptom-only investigation, human-approved controlled recovery, independent post-recovery verification, and advisory incident learning** against a companion **Demo Shop** workload.
 
-- **Phase 0:** Sentinel backend foundation, PostgreSQL 16 setup, Alembic baseline, React dashboard, Docker Compose.
-- **Phase 1:** Independent **Demo Shop** (`demo-shop/`) with Product & Payment APIs, transactional checkout, isolated `demo_shop_app` DB role, controlled failure injection (`F001`–`F006`), Prometheus `/metrics`, `/diagnostics/events`, traffic generator, and `/shop` + `/failure-lab`.
-- **Phase 2:** In-app async monitoring collector, `metric_samples` history & retention, threshold detection engine (`D001`–`D006`), incident lifecycle (`incidents`, `incident_events`, `incident_evidence`), `/api/v1/monitoring/*` & `/api/v1/incidents/*` APIs, and Overview / Metrics / Incidents React views.
-- **Phase 3:** Read-only AI incident investigation (`investigations`, `investigation_evidence`), bounded `<= 24 KB` symptom-only evidence collection with fault-leakage stripping, Adaption AI integration + deterministic `local_fallback`, `/api/v1/investigations*` & `/api/v1/ai/status`, and Incident Detail AI report viewer.
-- **Phase 4:** Controlled recovery (`recovery_plans`, `recovery_approvals`, `recovery_executions`), deterministic planner & policy engine (`RESTART_SERVICE`, `START_SERVICE`, `NO_SAFE_ACTION`), isolated Docker `recovery-executor` service (`executor/`), human approval with `X-Operator-Token`, `/api/v1/recovery*` APIs, and Controlled Recovery UI panel on Incident Detail.
-- **Phase 5:** Automated post-recovery verification (`recovery_verifications`, `verification_observations`), 4-check streak evaluator + Phase 2 incident resolution gate, timeout verdicts (`VERIFIED`, `FAILED`, `INCONCLUSIVE`, `TIMED_OUT`), restart-safe resumption, retry endpoint, and `RecoveryVerificationPanel` UI.
-- **Phase 6:** Advisory incident learning & statistical early warnings (`operational_insights`), explainable similarity & recurrence detection, recovery effectiveness (execution vs verification rates separately), service risk summaries, `IntelligencePage` (`/intelligence`), and `SimilarIncidentsPanel`.
+---
 
-> **Single-Worker Requirement:** Both `backend` and `demo-shop` must run with `--workers 1` (`uvicorn app.main:app --workers 1`). Sentinel keeps its sliding cumulative metric window and collector status in process memory; Demo Shop keeps fault state and diagnostic events in process memory.
+## Problem Statement
 
-## Tech Stack
+Automated monitoring often stops at alerting, leaving engineers with noisy dashboards, or couples remediation naively to AI/container restarts that report success even when the application remains broken. Project Sentinel enforces four strict invariants:
 
-- **Sentinel Backend (`backend/`):** Python 3.12+, FastAPI, Pydantic Settings, SQLAlchemy 2.x, Alembic, Psycopg 3, `prometheus_client`, `httpx`, Uvicorn (`--workers 1`), Pytest
-- **Demo Shop Backend (`demo-shop/`):** Python 3.12+, FastAPI, Pydantic Settings, SQLAlchemy 2.x, Alembic, Psycopg 3, `prometheus_client`, Uvicorn (`--workers 1`), Pytest, HTTPX
-- **Frontend (`frontend/`):** React 19, TypeScript, Vite, `react-router-dom`, `@tanstack/react-query`, `recharts`, Fetch API, Vitest, React Testing Library
-- **Database & Infrastructure:** PostgreSQL 16 (`postgres:16-alpine`), Docker, Docker Compose, Git
+1. **`NULL` means unknown, never zero:** Missing telemetry or idle traffic never fabricates `0ms` latency or `0%` errors.
+2. **Evidence is symptom-only & advisory:** Investigations strip internal failure-injection clues and label local fallback explicitly as **not AI**.
+3. **Execution requires human authorization & deterministic policy:** No arbitrary shell commands, no AI-generated Docker calls, and no recovery against databases or Sentinel's own services.
+4. **Execution != Verified Recovery:** Container start/restart success never marks an incident `RESOLVED` until independent verification checks pass continuously (`VERIFIED`) alongside Phase 2 detection clearance.
 
-## Key Environment Variables (`.env.example`)
+---
 
-See [.env.example](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/.env.example) for all variables, including Phase 2 settings:
-- `MONITORING_ENABLED` (`true`), `DEMO_SHOP_BASE_URL` (`http://demo-shop:8001`), `MONITORING_INTERVAL_SECONDS` (`5`), `MONITORING_REQUEST_TIMEOUT_SECONDS` (`3`)
-- `RATE_WINDOW_SECONDS` (`30`), `RATE_MIN_REQUESTS` (`5`), `METRIC_RETENTION_HOURS` (`6`), `METRIC_CLEANUP_INTERVAL_SECONDS` (`600`)
-- `DETECTION_MIN_SAMPLES` (`3`), `DETECTION_SUSTAIN_SECONDS` (`15`), `DETECTION_UNAVAILABLE_SUSTAIN_SECONDS` (`10`), `RECOVERY_CONFIRM_SECONDS` (`30`)
-- `DETECTION_ERROR_RATE_THRESHOLD` (`0.20`), `DETECTION_LATENCY_P95_THRESHOLD_SECONDS` (`1.0`), `DETECTION_DB_LATENCY_THRESHOLD_SECONDS` (`0.5`), `DIAGNOSTIC_EVENTS_EVIDENCE_LIMIT` (`50`)
-- `VITE_REFRESH_INTERVAL_MS` (`5000`)
-- Phase 3 AI Investigation settings (`ADAPTION_AI_ENABLED`, `ADAPTION_API_KEY`, `ADAPTION_AI_BASE_URL`, `ADAPTION_AI_MODEL`, `AI_REQUEST_TIMEOUT_SECONDS`, `AI_MAX_RETRIES`, `AI_AUTO_INVESTIGATE`, `AI_AUTO_INVESTIGATE_DELAY_SECONDS`) — see [docs/ai-investigation.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/ai-investigation.md).
-- Phase 4 Controlled Recovery settings (`RECOVERY_OPERATOR_TOKEN`, `RECOVERY_EXECUTOR_URL`, `RECOVERY_EXECUTOR_SHARED_SECRET`, `RECOVERY_REQUEST_TIMEOUT_SECONDS`, `RECOVERY_APPROVAL_TTL_SECONDS`) — see [docs/autonomous-recovery.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/autonomous-recovery.md).
-- Phase 5 Recovery Verification settings (`RECOVERY_VERIFICATION_ENABLED`, `RECOVERY_VERIFICATION_INTERVAL_SECONDS`, `RECOVERY_VERIFICATION_REQUIRED_PASSES`, `RECOVERY_VERIFICATION_TIMEOUT_SECONDS`, `RECOVERY_VERIFICATION_MAX_RUNS`) — see [docs/recovery-verification.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/recovery-verification.md).
-- Phase 6 Incident Intelligence settings (`INTELLIGENCE_ENABLED`, `INTELLIGENCE_REFRESH_INTERVAL_SECONDS`, `INTELLIGENCE_RECURRENCE_WINDOW_HOURS`, `INTELLIGENCE_WARNING_MIN_SAMPLES`, `INTELLIGENCE_WARNING_RECENT_MINUTES`, `INTELLIGENCE_WARNING_BASELINE_MINUTES`, `INTELLIGENCE_SERVICE_HIGH_RISK_INCIDENTS`, `INTELLIGENCE_SERVICE_MODERATE_RISK_INCIDENTS`) — see [docs/incident-intelligence.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/incident-intelligence.md).
+## Architecture Overview
 
-## Running with Docker Compose
+| Service | Container | Purpose & Isolation Boundary |
+| :--- | :--- | :--- |
+| **PostgreSQL 16** | `sentinel-postgres` | Hosts isolated `sentinel` and `demo_shop` databases (`demo_shop_app` role isolated). |
+| **Sentinel Backend** | `sentinel-backend` | Single-worker FastAPI service (`:8000`) running `MetricCollector`, rule detector (`D001`–`D006`), `InvestigationWorker`, `RecoveryService`, `VerificationWorker`, and `IntelligenceWorker`. **No Docker socket.** |
+| **Demo Shop** | `sentinel-demo-shop` | Independent FastAPI e-commerce app (`:8001`) with `product-api`, `payment-api`, PostgreSQL inventory locking, Prometheus `/metrics`, `/api/v1/health`, and Fault Lab (`F001`–`F006`). |
+| **Recovery Executor** | `sentinel-recovery-executor` | Internal-only Docker executor (`:8090`, **no published host port**). Requires `X-Executor-Secret`; allows only `RESTART_SERVICE` and `START_SERVICE` on allowlisted `demo-shop`. |
+| **Operations Frontend** | `sentinel-frontend` | React 19 + TypeScript + Vite console (`:5173`) with Overview (`/`), Metrics (`/metrics`), Incidents (`/incidents`), Intelligence (`/intelligence`), Storefront (`/shop`), and Failure Lab (`/failure-lab`). |
+| **Traffic Generator** *(opt.)* | `sentinel-traffic-generator` | Profile `traffic` bounded synthetic HTTP load generator against `demo-shop`. |
 
-```bash
-Copy-Item .env.example .env   # PowerShell (or cp .env.example .env in Bash)
-docker compose up --build
+> **Single-Worker Requirement:** Both `backend` and `demo-shop` MUST run with `--workers 1`. Sentinel keeps its sliding metric rate window in memory; Demo Shop keeps fault state and ring-buffered diagnostic events in memory.
+
+---
+
+## Closed-Loop Workflow
+
+```
+Traffic/Faults -> Collector (5s) -> Rule Engine (D001-D006) -> Incident OPEN
+    -> Investigation (Adaption AI or local_fallback) -> Deterministic Plan (VALIDATED)
+    -> Human Approval (X-Operator-Token + UI/CLI confirm) -> Recovery Execution
+    -> Independent Verification (CONTAINER_RUNNING + HEALTH + RULE_CLEAR + NO_RELATED)
+    -> VERIFIED -> Incident RESOLVED -> Similarity, Effectiveness & Drift Insights
+```
+
+---
+
+## Setup (Windows PowerShell & Docker Compose)
+
+### 1. Prerequisites
+- Docker Desktop (with Compose v2)
+- Python 3.12+ (for local tests / CLI demo scripts)
+- Node.js 20+ / npm (for local frontend builds / Vitest)
+
+### 2. Environment Setup
+```powershell
+Copy-Item .env.example .env
+```
+Edit `.env` to set local passwords and tokens (`POSTGRES_PASSWORD`, `DEMO_SHOP_DB_PASSWORD`, `RECOVERY_OPERATOR_TOKEN`, `RECOVERY_EXECUTOR_SHARED_SECRET`). To test live Adaption AI instead of `local_fallback`, set `ADAPTION_AI_ENABLED=true`, `ADAPTION_API_KEY`, and `ADAPTION_AI_MODEL`. See [.env.example](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/.env.example) for all variables.
+
+### 3. Start Stack
+```powershell
+docker compose up --build -d
+docker compose ps
+docker compose exec backend alembic current
+```
+Optional continuous background load (needed for HTTP latency/error early-warning baselines):
+```powershell
 docker compose --profile traffic up -d traffic-generator
 ```
 
-- **Frontend:** `http://localhost:5173` (`/`, `/metrics`, `/incidents`, `/shop`, `/failure-lab`)
-- **Sentinel API & Docs:** `http://localhost:8000` / `http://localhost:8000/docs`
-- **Demo Shop API & Docs:** `http://localhost:8001` / `http://localhost:8001/docs`
+- **Frontend:** `http://localhost:5173`
+- **Sentinel API & Swagger:** `http://localhost:8000/docs`
+- **Demo Shop API & Swagger:** `http://localhost:8001/docs`
 
-Stop: `docker compose down` (or `docker compose down -v` to wipe database volumes).
+Stop without deleting database volumes: `docker compose down`.
 
-## Running Tests & E2E Verification
+---
 
-- Sentinel backend: `cd backend && .\.venv\Scripts\python.exe -m pytest -v`
-- Demo Shop backend: `cd demo-shop && .\.venv\Scripts\python.exe -m pytest -v`
-- Frontend: `cd frontend && npm test`
-- E2E detection verification: `backend\.venv\Scripts\python.exe scripts\e2e_detection.py --baseline-seconds 180`
-- E2E AI investigation verification: `backend\.venv\Scripts\python.exe scripts\e2e_investigation.py`
-- E2E controlled recovery verification: `backend\.venv\Scripts\python.exe scripts\e2e_recovery.py`
-- E2E recovery verification (closed-loop A–D): `backend\.venv\Scripts\python.exe scripts\e2e_verification.py`
-- E2E incident intelligence verification: `backend\.venv\Scripts\python.exe scripts\e2e_intelligence.py`
-- Adaption AI smoke test: `backend\.venv\Scripts\python.exe scripts\adaption_smoke_test.py`
+## Verification, Demo & Evaluation Commands
 
-See [docs/monitoring-guide.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/monitoring-guide.md), [docs/detection-rules.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/detection-rules.md), [docs/ai-investigation.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/ai-investigation.md), [docs/autonomous-recovery.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/autonomous-recovery.md), [docs/recovery-verification.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/recovery-verification.md), and [docs/incident-intelligence.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/incident-intelligence.md) for details and limits.
+### Unit & Component Suites
+```powershell
+cd backend; .\.venv\Scripts\python.exe -m pytest -v
+cd ..\demo-shop; .\.venv\Scripts\python.exe -m pytest -v
+docker run --rm -v "${PWD}/executor/tests:/app/tests:ro" sentinal-recovery-executor pytest -v
+cd ..\frontend; npm run build; npm test
+```
+
+### Live Closed-Loop Demo (`scripts/demo_sentinel.py`)
+```powershell
+# Happy path (requires interactive typing 'approve' + X-Operator-Token):
+backend\.venv\Scripts\python.exe scripts\demo_sentinel.py
+
+# Post-recovery failure proof (stops Demo Shop after execution; verifies FAILED verdict):
+backend\.venv\Scripts\python.exe scripts\demo_sentinel.py --failure
+```
+See [docs/final-demo-guide.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/final-demo-guide.md) for the presenter script and failure-recovery table.
+
+### Bounded Performance & Regression E2E Scripts
+```powershell
+backend\.venv\Scripts\python.exe scripts\evaluate_performance.py
+backend\.venv\Scripts\python.exe scripts\adaption_smoke_test.py
+backend\.venv\Scripts\python.exe scripts\e2e_detection.py --baseline-seconds 180
+backend\.venv\Scripts\python.exe scripts\e2e_investigation.py
+backend\.venv\Scripts\python.exe scripts\e2e_recovery.py
+backend\.venv\Scripts\python.exe scripts\e2e_verification.py
+backend\.venv\Scripts\python.exe scripts\e2e_intelligence.py
+```
+
+---
+
+## Safety Guardrails & Known Limitations
+
+- **Safety:** Fail-closed operator token (`X-Operator-Token`) & executor shared secret (`X-Executor-Secret`), hardcoded allowlist (`demo-shop` only), forbidden target list (`postgres`, `backend`, `frontend`, `recovery-executor`), non-wildcard CORS, sanitized 24 KB evidence payloads, and human-in-the-loop approval expiry (`600s`).
+- **Limitations:**
+  - Single-host, `--workers 1` local Docker Compose scope (not production multi-node HA).
+  - Live Adaption AI investigation is **unverified** when `ADAPTION_API_KEY` is unset (`local_fallback` is used and labelled clearly as **not AI**).
+  - Without `traffic-generator` running continuously, statistical early warnings report `insufficient data` for request-derived HTTP metrics (`>= 6` non-NULL samples required per recent/baseline window).
+  - Raw `metric_samples` retention is `6h`.
+
+---
+
+## Documentation Index
+
+- [docs/final-demo-guide.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/final-demo-guide.md) — 5–7 minute live demo walkthrough & recovery table
+- [docs/evaluation-and-security.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/evaluation-and-security.md) — Performance measurements, security audit, AI status & limitations
+- [docs/architecture.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/architecture.md) · [docs/api-contracts.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/api-contracts.md) · [docs/setup-guide.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/setup-guide.md)
+- [docs/monitoring-guide.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/monitoring-guide.md) · [docs/detection-rules.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/detection-rules.md) · [docs/failure-injection-guide.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/failure-injection-guide.md)
+- [docs/ai-investigation.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/ai-investigation.md) · [docs/autonomous-recovery.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/autonomous-recovery.md) · [docs/recovery-verification.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/recovery-verification.md) · [docs/incident-intelligence.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/incident-intelligence.md)
+- [docs/development-progress.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/development-progress.md)

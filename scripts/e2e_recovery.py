@@ -144,7 +144,11 @@ def main() -> int:
             if final_exec is None:
                 raise TimeoutError(f"Execution #{exec_id} did not finish within 30s.")
             assert final_exec["status"] == "SUCCEEDED", final_exec
-            assert final_exec["verification_status"] == "NOT_VERIFIED"
+            assert final_exec["verification_status"] in (
+                "NOT_VERIFIED",
+                "PENDING",
+                "VERIFYING",
+            ), final_exec
             print(
                 f"Execution #{exec_id} SUCCEEDED: before={final_exec['before_state']['status']} "
                 f"after={final_exec['after_state']['status']} verification={final_exec['verification_status']}"

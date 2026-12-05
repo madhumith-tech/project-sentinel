@@ -39,6 +39,12 @@
 - Advisory intelligence engine ([backend/app/services/intelligence.py](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/backend/app/services/intelligence.py)): weighted explainable similarity & 24h recurrence, recovery effectiveness with strict execution vs verification separation (`no data` / `limited data`), service risk summary, non-ML statistical early warnings, and 60s background refresh task.
 - REST endpoints (`/api/v1/intelligence/*`) + React `IntelligencePage` (`/intelligence`) and `SimilarIncidentsPanel` on `IncidentDetailPage`.
 
+### Phase 7: Final Hardening and Demo Validation (Complete)
+- Live interactive presenter demo script ([scripts/demo_sentinel.py](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/scripts/demo_sentinel.py)) supporting both happy-path (`VERIFIED` + `RESOLVED`) and `--failure` verification proofs without auto-approval or secret leakage.
+- Bounded load & persisted workflow evaluation script ([scripts/evaluate_performance.py](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/scripts/evaluate_performance.py)).
+- Security hardening: removed `env_file: .env` exposure from the `frontend` Compose container, completed `.env.example`, added security regression suite ([backend/tests/test_security_hardening.py](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/backend/tests/test_security_hardening.py)), and fixed frontend 404 route fallback, invalid incident ID handling, and loading-state polish.
+- Finalized [README.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/README.md), [docs/final-demo-guide.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/final-demo-guide.md), and [docs/evaluation-and-security.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/evaluation-and-security.md).
+
 ## Pending Phases
 
-- **Future / Optional:** Google Cloud Run deployment & live Adaption AI credential verification.
+- **Future / Optional:** Google Cloud Run deployment & live Adaption AI credential verification (`ADAPTION_API_KEY`).

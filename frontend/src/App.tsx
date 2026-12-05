@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Link, Route, Routes } from "react-router-dom";
 import { Header } from "./components/Header";
 import { DashboardPage } from "./pages/DashboardPage";
 import { FailureLabPage } from "./pages/FailureLabPage";
@@ -83,6 +83,18 @@ export function App({ queryClient = defaultQueryClient }: { queryClient?: QueryC
             <Route path="/intelligence" element={<IntelligencePage />} />
             <Route path="/shop" element={<ShopPage />} />
             <Route path="/failure-lab" element={<FailureLabPage />} />
+            <Route
+              path="*"
+              element={
+                <main className="dashboard-main">
+                  <div className="empty-panel">
+                    <strong>Page Not Found</strong> — The requested route does not
+                    exist in Project Sentinel.{" "}
+                    <Link to="/">Return to Overview</Link>
+                  </div>
+                </main>
+              }
+            />
           </Routes>
         </div>
       </BrowserRouter>

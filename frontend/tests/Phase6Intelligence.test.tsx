@@ -356,4 +356,23 @@ describe("Phase 6 IntelligencePage & SimilarIncidentsPanel", () => {
       expect(screen.getByText("90%")).toBeInTheDocument();
     });
   });
+
+  it("renders fallback page for unknown routes and rejects invalid incident IDs cleanly", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse({}));
+
+    window.history.pushState({}, "", "/nonexistent-route");
+    const qc1 = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { unmount } = render(<App queryClient={qc1} />);
+    await waitFor(() => {
+      expect(screen.getByText(/Page Not Found/i)).toBeInTheDocument();
+    });
+    unmount();
+
+    window.history.pushState({}, "", "/incidents/invalid");
+    const qc2 = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<App queryClient={qc2} />);
+    await waitFor(() => {
+      expect(screen.getByText("Invalid Incident ID")).toBeInTheDocument();
+    });
+  });
 });

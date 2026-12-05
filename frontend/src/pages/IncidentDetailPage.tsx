@@ -133,6 +133,22 @@ export function IncidentDetailPage() {
     }
   };
 
+  if (!Number.isFinite(incidentId) || incidentId <= 0) {
+    return (
+      <main className="dashboard-main">
+        <div className="alert-banner" role="alert">
+          <div>
+            <strong>Invalid Incident ID</strong>
+            <span>
+              Incident identifier <code>{id}</code> is not valid.{" "}
+              <Link to="/incidents">Back to Incidents</Link>
+            </span>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   if (detailQuery.isLoading) {
     return (
       <main className="dashboard-main">
@@ -253,7 +269,11 @@ export function IncidentDetailPage() {
               <span className="meta-pill">
                 Active provider:{" "}
                 <strong>
-                  {aiStatusQuery.data.provider} ({aiStatusQuery.data.model})
+                  {aiStatusQuery.data.provider}
+                  {aiStatusQuery.data.provider === "local_fallback"
+                    ? " (not AI)"
+                    : ""}{" "}
+                  ({aiStatusQuery.data.model})
                 </strong>
               </span>
             )}
