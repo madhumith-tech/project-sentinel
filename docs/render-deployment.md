@@ -40,8 +40,8 @@ Both `sentinel-backend` and `sentinel-demo-shop` deploy via `runtime: docker` us
 ## 4. Connecting Vercel Frontend to Render Backends
 
 In [render.yaml](../render.yaml), both `sentinel-backend` and `sentinel-demo-shop` set:
-- `CORS_ORIGIN_REGEX=https://.*\.vercel\.app`
-- `CORS_ORIGINS=http://localhost:5173` (append your custom domain comma-separated if not using `*.vercel.app`)
+- `CORS_ORIGIN_REGEX=https://.*(\.vercel\.app|\.onrender\.com)`
+- `CORS_ORIGINS=http://localhost:5173,https://project-sentinel-beyd.vercel.app` (append any custom domain comma-separated if needed)
 
 In your **Vercel Project Settings -> Environment Variables** (`Production` and `Preview`), set:
 ```text

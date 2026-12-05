@@ -8,12 +8,19 @@ import type {
 const DEFAULT_API_BASE_URL = "http://localhost:8000";
 const REQUEST_TIMEOUT_MS = 10000;
 
-export function getApiBaseUrl(): string {
-  const configured = import.meta.env.VITE_API_BASE_URL;
-  const raw =
-    typeof configured === "string" && configured.trim().length > 0
-      ? configured.trim()
-      : DEFAULT_API_BASE_URL;
+export function isLocalBrowserHost(): boolean {
+  if (typeof window === "undefined") {
+    return true;
+  }
+  const host = window.location.hostname.toLowerCase();
+  return host === "" || host === "localhost" || host === "127.0.0.1" || host === "::1";
+}
+
+function isLocalhostAddress(url: string): boolean {
+  return /^https?:\/\/(localhost|127\.0\.0\.1|\[?::1\]?)(:\d+)?(\/|$)/i.test(url);
+}
+
+function normalizeConfiguredUrl(raw: string): string {
   const normalized =
     raw.startsWith("http://") || raw.startsWith("https://")
       ? raw
@@ -21,6 +28,51 @@ export function getApiBaseUrl(): string {
         ? `http://${raw}`
         : `https://${raw}`;
   return normalized.replace(/\/+$/, "");
+}
+
+export function resolveApiBaseConfig(): {
+  url: string | null;
+  displayTarget: string;
+  configError: string | null;
+} {
+  const configured = import.meta.env.VITE_API_BASE_URL;
+  const trimmed = typeof configured === "string" ? configured.trim() : "";
+
+  if (trimmed.length > 0) {
+    const resolved = normalizeConfiguredUrl(trimmed);
+    if (!isLocalBrowserHost() && isLocalhostAddress(resolved)) {
+      return {
+        url: null,
+        displayTarget: "Invalid production URL (localhost configured)",
+        configError:
+          "VITE_API_BASE_URL points to localhost in a deployed environment. Set your Render sentinel-backend URL in Vercel Environment Variables and redeploy.",
+      };
+    }
+    return { url: resolved, displayTarget: resolved, configError: null };
+  }
+
+  if (isLocalBrowserHost()) {
+    return {
+      url: DEFAULT_API_BASE_URL,
+      displayTarget: DEFAULT_API_BASE_URL,
+      configError: null,
+    };
+  }
+
+  return {
+    url: null,
+    displayTarget: "Unconfigured (missing VITE_API_BASE_URL)",
+    configError:
+      "VITE_API_BASE_URL is not configured. Set your Render sentinel-backend URL in Vercel Environment Variables and redeploy.",
+  };
+}
+
+export function getApiBaseUrl(): string {
+  const { url, configError } = resolveApiBaseConfig();
+  if (!url) {
+    throw new Error(configError ?? "VITE_API_BASE_URL is not configured.");
+  }
+  return url;
 }
 
 async function fetchJsonWithTimeout<T>(
@@ -49,8 +101,28 @@ async function fetchJsonWithTimeout<T>(
 }
 
 export async function fetchSystemSnapshot(): Promise<SystemSnapshot> {
-  const apiBaseUrl = getApiBaseUrl();
+  const resolved = resolveApiBaseConfig();
   const checkedAt = new Date().toISOString();
+
+  if (!resolved.url) {
+    return {
+      apiBaseUrl: resolved.displayTarget,
+      backendStatus: "unreachable",
+      databaseStatus: "unknown",
+      overallReadiness: "unreachable",
+      appName: null,
+      appDescription: null,
+      version: null,
+      environment: null,
+      databaseDurationMs: null,
+      livenessCheckedAt: null,
+      readinessCheckedAt: null,
+      lastCheckedAt: checkedAt,
+      errorMessage: resolved.configError,
+    };
+  }
+
+  const apiBaseUrl = resolved.url;
 
   try {
     const [rootResult, liveResult, readyResult] = await Promise.all([

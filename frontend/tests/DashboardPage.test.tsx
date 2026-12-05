@@ -159,4 +159,34 @@ describe("Project Sentinel Dashboard", () => {
       expect(fetchSpy.mock.calls.length).toBeGreaterThan(initialCalls);
     });
   });
+
+  it("never falls back to localhost when deployed on non-local hostname without VITE env vars", async () => {
+    const originalLocation = window.location;
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: new URL("https://project-sentinel-beyd.vercel.app/"),
+    });
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+
+    try {
+      render(<App />);
+      await waitFor(() => {
+        expect(screen.getByRole("alert")).toHaveTextContent(
+          "VITE_API_BASE_URL is not configured",
+        );
+      });
+      expect(
+        screen.getByText(/Unconfigured \(missing VITE_DEMO_SHOP_API_URL\)/),
+      ).toBeInTheDocument();
+      const calledLocalhost = fetchSpy.mock.calls.some(([arg]) =>
+        String(arg).includes("localhost"),
+      );
+      expect(calledLocalhost).toBe(false);
+    } finally {
+      Object.defineProperty(window, "location", {
+        configurable: true,
+        value: originalLocation,
+      });
+    }
+  });
 });

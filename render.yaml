@@ -27,7 +27,7 @@ services:
       - key: LOG_LEVEL
         value: INFO
       - key: CORS_ORIGINS
-        value: http://localhost:5173
+        value: http://localhost:5173,https://project-sentinel-beyd.vercel.app
       - key: CORS_ORIGIN_REGEX
         value: https://.*(\.vercel\.app|\.onrender\.com)
       - key: DEMO_SHOP_DB_HOST
@@ -86,7 +86,7 @@ services:
       - key: LOG_LEVEL
         value: INFO
       - key: CORS_ORIGINS
-        value: http://localhost:5173
+        value: http://localhost:5173,https://project-sentinel-beyd.vercel.app
       - key: CORS_ORIGIN_REGEX
         value: https://.*(\.vercel\.app|\.onrender\.com)
       - key: DEMO_SHOP_BASE_URL
