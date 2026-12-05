@@ -34,6 +34,11 @@
 - Asynchronous `VerificationWorker` ([backend/app/services/recovery_verification.py](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/backend/app/services/recovery_verification.py)) checking container stability via `recovery-executor`, Demo Shop `/api/v1/health`, Phase 2 rule clearance, and absence of newly active related incidents; enforcing `UNKNOWN` on NULL/stale/missing data, streak reset, `VERIFIED` gated on Phase 2 resolution, and terminal verdict precedence (`FAILED` > `INCONCLUSIVE` > `TIMED_OUT`).
 - Verification APIs ([backend/app/api/recovery_verification.py](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/backend/app/api/recovery_verification.py)) and side-by-side `RecoveryVerificationPanel` ([frontend/src/components/RecoveryVerificationPanel.tsx](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/frontend/src/components/RecoveryVerificationPanel.tsx)).
 
+### Phase 6: Incident Learning and Early Warnings (Complete)
+- Sentinel Alembic migration `0006_incident_intelligence` creating `operational_insights` (`uq_operational_insights_active_dedup_key`).
+- Advisory intelligence engine ([backend/app/services/intelligence.py](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/backend/app/services/intelligence.py)): weighted explainable similarity & 24h recurrence, recovery effectiveness with strict execution vs verification separation (`no data` / `limited data`), service risk summary, non-ML statistical early warnings, and 60s background refresh task.
+- REST endpoints (`/api/v1/intelligence/*`) + React `IntelligencePage` (`/intelligence`) and `SimilarIncidentsPanel` on `IncidentDetailPage`.
+
 ## Pending Phases
 
-- **Phase 6:** Integration + Cloud Run deployment.
+- **Future / Optional:** Google Cloud Run deployment & live Adaption AI credential verification.

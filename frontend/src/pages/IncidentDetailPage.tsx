@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ControlledRecoveryPanel } from "../components/ControlledRecoveryPanel";
 import { RecoveryVerificationPanel } from "../components/RecoveryVerificationPanel";
+import { SimilarIncidentsPanel } from "../components/SimilarIncidentsPanel";
 import {
   fetchAIStatus,
   fetchIncidentInvestigations,
@@ -608,6 +609,8 @@ export function IncidentDetailPage() {
           refreshMs={refreshMs}
         />
       </div>
+
+      <SimilarIncidentsPanel incidentId={incident.id} />
 
       <section aria-labelledby="timeline-heading">
         <div className="section-header">

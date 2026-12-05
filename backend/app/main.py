@@ -15,6 +15,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.health import router as health_router
 from app.api.incidents import router as incidents_router
+from app.api.intelligence import router as intelligence_router
 from app.api.investigations import router as investigations_router
 from app.api.monitoring import router as monitoring_router
 from app.api.recovery import router as recovery_router
@@ -26,6 +27,7 @@ from app.services.ai_provider import AIProvider
 from app.services.clock import Clock, SystemClock
 from app.services.collector import HealthSnapshot, MetricCollector
 from app.services.incidents import process_detection_results
+from app.services.intelligence import IntelligenceWorker
 from app.services.investigation_worker import InvestigationWorker
 from app.services.recovery_executor_client import RecoveryExecutorClient
 from app.services.recovery_service import RecoveryService
@@ -97,6 +99,11 @@ def _build_lifespan(
             executor_http_client=recovery_http_client,
             on_execution_succeeded=verification_worker.start_for_execution,
         )
+        intelligence_worker = IntelligenceWorker(
+            settings=settings,
+            session_factory=session_factory,
+            clock=clock,
+        )
 
         application.state.settings = settings
         application.state.db_engine = engine
@@ -106,11 +113,13 @@ def _build_lifespan(
         application.state.investigation_worker = investigation_worker
         application.state.recovery_service = recovery_service
         application.state.verification_worker = verification_worker
+        application.state.intelligence_worker = intelligence_worker
 
         await collector.start()
         await investigation_worker.start()
         await recovery_service.start()
         await verification_worker.start()
+        await intelligence_worker.start()
 
         logger.info(
             "Starting %s v%s in %s environment",
@@ -121,6 +130,7 @@ def _build_lifespan(
         try:
             yield
         finally:
+            await intelligence_worker.stop()
             await verification_worker.stop()
             await recovery_service.stop()
             await investigation_worker.stop()
@@ -235,6 +245,7 @@ def create_app(
     application.include_router(investigations_router)
     application.include_router(recovery_router)
     application.include_router(verification_router)
+    application.include_router(intelligence_router)
 
     @application.get("/", response_model=RootInfoResponse, tags=["Meta"])
     def root(request: Request) -> RootInfoResponse:

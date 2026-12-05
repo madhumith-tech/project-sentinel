@@ -164,7 +164,7 @@ def clean_sentinel_db(phase2_settings: Settings) -> str:
     with engine.begin() as conn:
         conn.execute(
             text(
-                "TRUNCATE TABLE verification_observations, recovery_verifications, "
+                "TRUNCATE TABLE operational_insights, verification_observations, recovery_verifications, "
                 "recovery_executions, recovery_approvals, recovery_plans, "
                 "investigation_evidence, investigations, "
                 "incident_evidence, incident_events, incidents, metric_samples "

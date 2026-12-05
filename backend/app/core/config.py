@@ -99,6 +99,16 @@ class Settings(BaseSettings):
     RECOVERY_VERIFICATION_TIMEOUT_SECONDS: float = Field(default=180.0, gt=0)
     RECOVERY_VERIFICATION_MAX_RUNS: int = Field(default=3, ge=1)
 
+    # Phase 6 Incident Intelligence & Early Warnings
+    INTELLIGENCE_ENABLED: bool = True
+    INTELLIGENCE_REFRESH_INTERVAL_SECONDS: float = Field(default=60.0, gt=0)
+    INTELLIGENCE_RECURRENCE_WINDOW_HOURS: float = Field(default=24.0, gt=0)
+    INTELLIGENCE_WARNING_MIN_SAMPLES: int = Field(default=6, ge=2)
+    INTELLIGENCE_WARNING_RECENT_MINUTES: float = Field(default=5.0, gt=0)
+    INTELLIGENCE_WARNING_BASELINE_MINUTES: float = Field(default=20.0, gt=0)
+    INTELLIGENCE_SERVICE_HIGH_RISK_INCIDENTS: int = Field(default=5, ge=1)
+    INTELLIGENCE_SERVICE_MODERATE_RISK_INCIDENTS: int = Field(default=2, ge=1)
+
     @field_validator("DEMO_SHOP_BASE_URL", "ADAPTION_AI_BASE_URL", "RECOVERY_EXECUTOR_URL")
     @classmethod
     def validate_http_url(cls, value: str) -> str:

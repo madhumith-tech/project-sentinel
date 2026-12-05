@@ -10,6 +10,12 @@ from app.models.incident import (
     IncidentSeverity,
     IncidentStatus,
 )
+from app.models.intelligence import (
+    InsightLevel,
+    InsightStatus,
+    InsightType,
+    OperationalInsight,
+)
 from app.models.investigation import (
     Investigation,
     InvestigationEvidence,
@@ -60,4 +66,8 @@ __all__ = [
     "VerificationCheckType",
     "VerificationObservation",
     "ObservationResult",
+    "OperationalInsight",
+    "InsightType",
+    "InsightLevel",
+    "InsightStatus",
 ]

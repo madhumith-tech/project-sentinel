@@ -6,6 +6,7 @@ import { DashboardPage } from "./pages/DashboardPage";
 import { FailureLabPage } from "./pages/FailureLabPage";
 import { IncidentDetailPage } from "./pages/IncidentDetailPage";
 import { IncidentsPage } from "./pages/IncidentsPage";
+import { IntelligencePage } from "./pages/IntelligencePage";
 import { MetricsPage } from "./pages/MetricsPage";
 import { ShopPage } from "./pages/ShopPage";
 import { fetchSystemSnapshot } from "./services/healthApi";
@@ -79,6 +80,7 @@ export function App({ queryClient = defaultQueryClient }: { queryClient?: QueryC
             <Route path="/metrics" element={<MetricsPage />} />
             <Route path="/incidents" element={<IncidentsPage />} />
             <Route path="/incidents/:id" element={<IncidentDetailPage />} />
+            <Route path="/intelligence" element={<IntelligencePage />} />
             <Route path="/shop" element={<ShopPage />} />
             <Route path="/failure-lab" element={<FailureLabPage />} />
           </Routes>
