@@ -164,7 +164,8 @@ def clean_sentinel_db(phase2_settings: Settings) -> str:
     with engine.begin() as conn:
         conn.execute(
             text(
-                "TRUNCATE TABLE incident_evidence, incident_events, incidents, metric_samples "
+                "TRUNCATE TABLE investigation_evidence, investigations, "
+                "incident_evidence, incident_events, incidents, metric_samples "
                 "RESTART IDENTITY CASCADE"
             )
         )

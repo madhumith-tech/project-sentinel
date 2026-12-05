@@ -15,14 +15,15 @@ Sentinel Backend (port 8000, --workers 1)
   ├── MetricCollector (5s async loop, 30s rate window, 6h retention)
   ├── Detection Engine (D001–D006 pure rules over metric_samples)
   ├── Incident Manager (incidents, incident_events, incident_evidence in DB: sentinel)
-  └── REST APIs (/api/v1/monitoring/*, /api/v1/incidents/*)
+  ├── InvestigationWorker (async AI queue, 20s delay, 24 KB sanitised evidence, Adaption AI / local_fallback)
+  └── REST APIs (/api/v1/monitoring/*, /api/v1/incidents/*, /api/v1/investigations*, /api/v1/ai/status)
          │
          ▼
 React Operations UI (port 5173)
   ├── /              Overview (Sentinel + Demo Shop + Incidents + Latest Metrics)
   ├── /metrics       Recharts time-series + /monitoring/config thresholds
   ├── /incidents     Filterable, paginated incident table
-  ├── /incidents/:id Detail, timeline, evidence, Acknowledge action
+  ├── /incidents/:id Detail, timeline, evidence, AI Investigation panel, Acknowledge action
   ├── /shop          Demo Shop storefront
   └── /failure-lab   Controlled Failure Lab
 ```

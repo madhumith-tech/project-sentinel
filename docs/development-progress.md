@@ -16,9 +16,15 @@
 - Sentinel REST APIs under `/api/v1/monitoring/*` and `/api/v1/incidents/*` plus React Overview, Metrics (Recharts + TanStack Query), Incidents, and Incident Detail pages.
 - Reusable end-to-end verification script ([scripts/e2e_detection.py](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/scripts/e2e_detection.py)).
 
+### Phase 3: Adaption AI Incident Investigation (Complete)
+- Sentinel Alembic migration `0003_ai_investigations` creating `investigations` (with partial unique active index `uq_investigations_active_incident` on `incident_id`) and `investigation_evidence` (`UniqueConstraint(investigation_id, ref)`).
+- Bounded (`<= 24 KB`), symptom-only evidence bundler ([backend/app/services/ai_evidence.py](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/backend/app/services/ai_evidence.py)) stripping fault IDs (`F001`–`F006`), `failure lab`, `pg_sleep`, and credential/token keys, with priority trimming and `NULL`-safe 5m baseline/post-start window summaries.
+- `AdaptionProvider` (`/api/v1/chat/completions`, `store=False`, `json_schema` → `json_object` fallback, backoff retries, 1 validation repair retry) and deterministic `LocalFallbackProvider` (`"Local fallback (not AI)"`), guarded by Pydantic schema & ref validation (`requires_approval=True` forced for `MITIGATE`).
+- Asynchronous `InvestigationWorker` with concurrency limit (`Semaphore(2)`), startup recovery (`RUNNING` → `INTERRUPTED`, `QUEUED` resumed), auto-investigation delay (`20s`), and `/api/v1/investigations*` + `/api/v1/ai/status` APIs.
+- Incident Detail AI Investigation UI panel (`frontend/src/pages/IncidentDetailPage.tsx`) with manual trigger, active polling, cited evidence inspection, fallback badge, and investigation history.
+
 ## Pending Phases
 
-- **Phase 3:** Adaption AI investigation.
 - **Phase 4:** Approved recovery + RecoveryProof.
 - **Phase 5:** Remaining dashboard work.
 - **Phase 6:** Integration + Cloud Run deployment.

@@ -10,6 +10,12 @@ from app.models.incident import (
     IncidentSeverity,
     IncidentStatus,
 )
+from app.models.investigation import (
+    Investigation,
+    InvestigationEvidence,
+    InvestigationStatus,
+    InvestigationTriggerType,
+)
 from app.models.metric_sample import MetricSample
 
 __all__ = [
@@ -22,4 +28,8 @@ __all__ = [
     "IncidentSeverity",
     "IncidentEventType",
     "EvidenceKind",
+    "Investigation",
+    "InvestigationEvidence",
+    "InvestigationStatus",
+    "InvestigationTriggerType",
 ]

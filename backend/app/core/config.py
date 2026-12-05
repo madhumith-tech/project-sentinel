@@ -75,13 +75,23 @@ class Settings(BaseSettings):
     DETECTION_DB_LATENCY_THRESHOLD_SECONDS: float = Field(default=0.5, gt=0)
     DIAGNOSTIC_EVENTS_EVIDENCE_LIMIT: int = Field(default=50, ge=1, le=500)
 
-    @field_validator("DEMO_SHOP_BASE_URL")
+    # Phase 3 AI Incident Investigation (Adaption AI + Local Fallback)
+    ADAPTION_AI_ENABLED: bool = False
+    ADAPTION_API_KEY: str = ""
+    ADAPTION_AI_BASE_URL: str = "https://api.prod.adaptionlabs.ai"
+    ADAPTION_AI_MODEL: str = ""
+    AI_REQUEST_TIMEOUT_SECONDS: float = Field(default=60.0, gt=0)
+    AI_MAX_RETRIES: int = Field(default=2, ge=0, le=5)
+    AI_AUTO_INVESTIGATE: bool = True
+    AI_AUTO_INVESTIGATE_DELAY_SECONDS: float = Field(default=20.0, ge=0)
+
+    @field_validator("DEMO_SHOP_BASE_URL", "ADAPTION_AI_BASE_URL")
     @classmethod
-    def validate_demo_shop_url(cls, value: str) -> str:
+    def validate_http_url(cls, value: str) -> str:
         cleaned = value.strip().rstrip("/")
         if not (cleaned.startswith("http://") or cleaned.startswith("https://")):
             raise ValueError(
-                f"DEMO_SHOP_BASE_URL must start with http:// or https://. Got '{value}'."
+                f"URL must start with http:// or https://. Got '{value}'."
             )
         return cleaned
 

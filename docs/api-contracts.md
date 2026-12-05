@@ -22,6 +22,14 @@
 - `GET /{id}/evidence` — Ordered `incident_evidence` items (`EV-001`, ...), each with server-computed `is_current`.
 - `POST /{id}/acknowledge` — Optional body `{"acknowledged_by": "operator"}` (max 64 chars). `OPEN -> ACKNOWLEDGED` (`200`), already `ACKNOWLEDGED` (`200` idempotent, no extra event), `RESOLVED` (`409`), unknown (`404`).
 
+### AI Investigations (Phase 3, prefix `/api/v1`)
+- `POST /incidents/{id}/investigate` — Enqueue a manual AI investigation (`202` `QUEUED`, `404` if incident not found, `409` if a `QUEUED` or `RUNNING` investigation already exists).
+- `GET /incidents/{id}/investigations` — List all investigations for incident `{id}` newest-first (`200` or `404`).
+- `GET /investigations?limit=&offset=` — Paginated newest-first investigations across all incidents (`limit` default 50 max 200, `offset` default 0).
+- `GET /investigations/{id}` — Full investigation detail including validated `report`, error metadata, provider/model, and timing (`200` or `404`).
+- `GET /investigations/{id}/evidence` — Sanitised evidence items (`INV-EV-001`, ...) captured for `{id}` (`200` or `404`).
+- `GET /ai/status` — Active provider/model (`adaption` or `local_fallback`), `enabled`, `configured`, auto-investigate settings, active count, and latest timestamps without exposing `ADAPTION_API_KEY`.
+
 ---
 
 ## Demo Shop Backend (`http://localhost:8001`)

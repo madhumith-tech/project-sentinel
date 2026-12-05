@@ -5,6 +5,7 @@ Project Sentinel is an AI-powered application monitoring, incident investigation
 - **Phase 0:** Sentinel backend foundation, PostgreSQL 16 setup, Alembic baseline, React dashboard, Docker Compose.
 - **Phase 1:** Independent **Demo Shop** (`demo-shop/`) with Product & Payment APIs, transactional checkout, isolated `demo_shop_app` DB role, controlled failure injection (`F001`–`F006`), Prometheus `/metrics`, `/diagnostics/events`, traffic generator, and `/shop` + `/failure-lab`.
 - **Phase 2:** In-app async monitoring collector, `metric_samples` history & retention, threshold detection engine (`D001`–`D006`), incident lifecycle (`incidents`, `incident_events`, `incident_evidence`), `/api/v1/monitoring/*` & `/api/v1/incidents/*` APIs, and Overview / Metrics / Incidents React views.
+- **Phase 3:** Read-only AI incident investigation (`investigations`, `investigation_evidence`), bounded `<= 24 KB` symptom-only evidence collection with fault-leakage stripping, Adaption AI integration + deterministic `local_fallback`, `/api/v1/investigations*` & `/api/v1/ai/status`, and Incident Detail AI report viewer.
 
 > **Single-Worker Requirement:** Both `backend` and `demo-shop` must run with `--workers 1` (`uvicorn app.main:app --workers 1`). Sentinel keeps its sliding cumulative metric window and collector status in process memory; Demo Shop keeps fault state and diagnostic events in process memory.
 
@@ -23,6 +24,7 @@ See [.env.example](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/.env.example
 - `DETECTION_MIN_SAMPLES` (`3`), `DETECTION_SUSTAIN_SECONDS` (`15`), `DETECTION_UNAVAILABLE_SUSTAIN_SECONDS` (`10`), `RECOVERY_CONFIRM_SECONDS` (`30`)
 - `DETECTION_ERROR_RATE_THRESHOLD` (`0.20`), `DETECTION_LATENCY_P95_THRESHOLD_SECONDS` (`1.0`), `DETECTION_DB_LATENCY_THRESHOLD_SECONDS` (`0.5`), `DIAGNOSTIC_EVENTS_EVIDENCE_LIMIT` (`50`)
 - `VITE_REFRESH_INTERVAL_MS` (`5000`)
+- Phase 3 AI Investigation settings (`ADAPTION_AI_ENABLED`, `ADAPTION_API_KEY`, `ADAPTION_AI_BASE_URL`, `ADAPTION_AI_MODEL`, `AI_REQUEST_TIMEOUT_SECONDS`, `AI_MAX_RETRIES`, `AI_AUTO_INVESTIGATE`, `AI_AUTO_INVESTIGATE_DELAY_SECONDS`) — see [docs/ai-investigation.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/ai-investigation.md).
 
 ## Running with Docker Compose
 
@@ -44,5 +46,7 @@ Stop: `docker compose down` (or `docker compose down -v` to wipe database volume
 - Demo Shop backend: `cd demo-shop && .\.venv\Scripts\python.exe -m pytest -v`
 - Frontend: `cd frontend && npm test`
 - E2E detection verification: `backend\.venv\Scripts\python.exe scripts\e2e_detection.py --baseline-seconds 180`
+- E2E AI investigation verification: `backend\.venv\Scripts\python.exe scripts\e2e_investigation.py`
+- Adaption AI smoke test: `backend\.venv\Scripts\python.exe scripts\adaption_smoke_test.py`
 
-See [docs/monitoring-guide.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/monitoring-guide.md) and [docs/detection-rules.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/detection-rules.md) for rule thresholds, fault mappings, and known limitations.
+See [docs/monitoring-guide.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/monitoring-guide.md), [docs/detection-rules.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/detection-rules.md), and [docs/ai-investigation.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/ai-investigation.md) for rule thresholds, AI safety limits, and operational details.

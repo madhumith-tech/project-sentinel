@@ -15,13 +15,16 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.health import router as health_router
 from app.api.incidents import router as incidents_router
+from app.api.investigations import router as investigations_router
 from app.api.monitoring import router as monitoring_router
 from app.core.config import Settings, configure_logging, get_settings
 from app.core.database import create_db_engine, create_session_factory
 from app.schemas.health import ErrorResponse, RootInfoResponse
+from app.services.ai_provider import AIProvider
 from app.services.clock import Clock, SystemClock
 from app.services.collector import HealthSnapshot, MetricCollector
 from app.services.incidents import process_detection_results
+from app.services.investigation_worker import InvestigationWorker
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +35,8 @@ def _build_lifespan(
     clock: Clock,
     http_client: httpx.AsyncClient | None = None,
     diagnostics_fetcher=None,
+    ai_http_client: httpx.AsyncClient | None = None,
+    ai_provider_override: AIProvider | None = None,
 ):
     """Create the FastAPI lifespan context manager bound to validated settings."""
 
@@ -57,14 +62,25 @@ def _build_lifespan(
             http_client=http_client,
             on_cycle_complete=_on_cycle,
         )
+        investigation_worker = InvestigationWorker(
+            settings=settings,
+            session_factory=session_factory,
+            clock=clock,
+            collector_status_fn=lambda: collector.status,
+            ai_http_client=ai_http_client,
+            diagnostics_fetcher=diagnostics_fetcher,
+            provider_override=ai_provider_override,
+        )
 
         application.state.settings = settings
         application.state.db_engine = engine
         application.state.session_factory = session_factory
         application.state.clock = clock
         application.state.collector = collector
+        application.state.investigation_worker = investigation_worker
 
         await collector.start()
+        await investigation_worker.start()
 
         logger.info(
             "Starting %s v%s in %s environment",
@@ -75,6 +91,7 @@ def _build_lifespan(
         try:
             yield
         finally:
+            await investigation_worker.stop()
             await collector.stop()
             logger.info("Shutting down %s; disposing database engine", settings.APP_NAME)
             engine.dispose()
@@ -141,6 +158,8 @@ def create_app(
     clock: Clock | None = None,
     http_client: httpx.AsyncClient | None = None,
     diagnostics_fetcher=None,
+    ai_http_client: httpx.AsyncClient | None = None,
+    ai_provider_override: AIProvider | None = None,
 ) -> FastAPI:
     """Create and configure the Project Sentinel FastAPI application."""
     resolved_settings = settings if settings is not None else get_settings()
@@ -156,6 +175,8 @@ def create_app(
             clock=resolved_clock,
             http_client=http_client,
             diagnostics_fetcher=diagnostics_fetcher,
+            ai_http_client=ai_http_client,
+            ai_provider_override=ai_provider_override,
         ),
     )
 
@@ -171,6 +192,7 @@ def create_app(
     application.include_router(health_router)
     application.include_router(monitoring_router)
     application.include_router(incidents_router)
+    application.include_router(investigations_router)
 
     @application.get("/", response_model=RootInfoResponse, tags=["Meta"])
     def root(request: Request) -> RootInfoResponse:
