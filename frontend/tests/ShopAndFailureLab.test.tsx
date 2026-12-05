@@ -370,4 +370,44 @@ describe("Phase 1 Dashboard, Demo Shop, and Failure Lab", () => {
     });
     expect(screen.getByRole("button", { name: "Activate F001" })).toBeDisabled();
   });
+
+  it("shows clear unreachable Demo Shop message and recovers when Demo Shop returns", async () => {
+    window.history.pushState({}, "", "/failure-lab");
+    buildMockFetch({ demoShopUnreachable: true });
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Failure Lab Error")).toBeInTheDocument();
+      expect(
+        screen.getByText(/Cannot reach Demo Shop at http:\/\/localhost:8001/),
+      ).toBeInTheDocument();
+    });
+
+    vi.restoreAllMocks();
+    buildMockFetch();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/F001 · Database Latency/)).toBeInTheDocument();
+      expect(screen.queryByText("Failure Lab Error")).not.toBeInTheDocument();
+    });
+  });
+
+  it("renders Run Full Demo page with scenario tabs and reset action", async () => {
+    window.history.pushState({}, "", "/demo");
+    buildMockFetch();
+    render(<App />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Run Full Demo — Autonomous Operations Showcase"),
+      ).toBeInTheDocument();
+    });
+    expect(
+      screen.getByText("Scenario A — Database Latency Degradation (F001)"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Stop & Reset Environment" }),
+    ).toBeInTheDocument();
+  });
 });

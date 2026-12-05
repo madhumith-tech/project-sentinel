@@ -48,3 +48,10 @@ class OrderDetailResponse(BaseModel):
     failure_reason: str | None
     items: list[OrderItemOut]
     created_at: str
+
+
+class OrderListResponse(BaseModel):
+    items: list[OrderDetailResponse]
+    total: int
+    limit: int
+    offset: int

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import random
 import time
@@ -14,14 +15,16 @@ from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy import select
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.routing import Match
 
 from app.api.checkout import router as checkout_router
 from app.api.faults import router as faults_router
 from app.api.health import router as health_router
-from app.api.products import router as products_router
+from app.api.products import inventory_router, router as products_router
 from app.api.telemetry import router as telemetry_router
+from app.models.catalog import Product
 from app.core.config import DemoShopSettings, get_settings
 from app.core.database import (
     DatabaseUnavailableError,
@@ -80,6 +83,7 @@ def create_app(
         application.state.session_factory = session_factory
         application.state.fault_engine = fault_engine
         application.state.telemetry = telemetry
+        telemetry.attach_engine(engine)
 
         if auto_seed:
             try:
@@ -98,7 +102,48 @@ def create_app(
                     type(exc).__name__,
                 )
 
+        async def _traffic_spike_loop() -> None:
+            while True:
+                f010 = fault_engine.get_active_config("F010")
+                if f010 is None:
+                    await asyncio.sleep(1.0)
+                    continue
+                target_rps = max(1.0, min(8.0, float(f010.get("target_rps", 4.0))))
+                interval = 1.0 / target_rps
+                op_started = time.perf_counter()
+                try:
+                    def _spike_query(session):
+                        return len(session.scalars(select(Product.id)).all())
+
+                    await asyncio.to_thread(
+                        run_db_operation,
+                        session_factory=session_factory,
+                        fault_engine=fault_engine,
+                        telemetry=telemetry,
+                        operation="traffic_spike_catalog",
+                        service="product-api",
+                        fn=_spike_query,
+                    )
+                    telemetry.record_http_request(
+                        service="product-api",
+                        method="GET",
+                        route="/api/v1/products",
+                        status_code=200,
+                        duration_seconds=time.perf_counter() - op_started,
+                    )
+                except Exception:
+                    telemetry.record_http_request(
+                        service="product-api",
+                        method="GET",
+                        route="/api/v1/products",
+                        status_code=503,
+                        duration_seconds=time.perf_counter() - op_started,
+                    )
+                elapsed = time.perf_counter() - op_started
+                await asyncio.sleep(max(0.05, interval - elapsed))
+
         await fault_engine.start_expiry_watcher()
+        spike_task = asyncio.create_task(_traffic_spike_loop(), name="f010-traffic-spike")
         logger.info(
             "Started %s v%s in %s environment",
             resolved_settings.DEMO_SHOP_APP_NAME,
@@ -108,6 +153,9 @@ def create_app(
         try:
             yield
         finally:
+            spike_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await spike_task
             await fault_engine.stop_expiry_watcher()
             engine.dispose()
             logger.info("Stopped %s and disposed database engine", resolved_settings.DEMO_SHOP_APP_NAME)
@@ -146,6 +194,11 @@ def create_app(
                     if f002 is not None:
                         await asyncio.sleep(float(f002["latency_seconds"]))
 
+                    if path.startswith("/api/v1/inventory"):
+                        f009 = fault_engine.get_active_config("F009")
+                        if f009 is not None:
+                            await asyncio.sleep(float(f009["latency_seconds"]))
+
                     f004 = fault_engine.get_active_config("F004")
                     if f004 is not None and random.random() < float(f004["error_rate"]):
                         response = _error_response(
@@ -168,6 +221,17 @@ def create_app(
                             "internal_error",
                             "Internal server error",
                         )
+
+                    if response is None and path == "/api/v1/checkout" and request.method == "POST":
+                        f008 = fault_engine.get_active_config("F008")
+                        if f008 is not None:
+                            await asyncio.sleep(float(f008["latency_seconds"]))
+                            telemetry.record_checkout_result("timeout")
+                            response = _error_response(
+                                status.HTTP_504_GATEWAY_TIMEOUT,
+                                "gateway_timeout",
+                                "Payment gateway timed out before order confirmation.",
+                            )
 
             if response is None:
                 response = await call_next(request)
@@ -269,6 +333,7 @@ def create_app(
 
     application.include_router(health_router)
     application.include_router(products_router)
+    application.include_router(inventory_router)
     application.include_router(checkout_router)
     application.include_router(faults_router)
     application.include_router(telemetry_router)

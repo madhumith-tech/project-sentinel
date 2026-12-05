@@ -22,12 +22,18 @@ from app.schemas.recovery import (
     RecoveryApprovalOut,
     RecoveryExecutionOut,
     RecoveryListResponse,
+    RecoveryModeRequest,
+    RecoveryModeResponse,
     RecoveryPlanOut,
     RecoveryStatusResponse,
     RejectRecoveryRequest,
 )
 from app.services.recovery_executor_client import ExecutorError
-from app.services.recovery_planner import ALLOWLISTED_TARGETS, EXECUTOR_ACTION_VALUES
+from app.services.recovery_planner import (
+    ALLOWLISTED_TARGETS,
+    EXECUTOR_ACTION_VALUES,
+    REMEDIABLE_ACTION_VALUES,
+)
 from app.services.recovery_service import (
     RecoveryError,
     RecoveryService,
@@ -364,8 +370,36 @@ async def get_recovery_status(
         executor_reachable=executor_reachable,
         executor_error=executor_error,
         allowlisted_targets=sorted(ALLOWLISTED_TARGETS),
-        allowed_actions=sorted(EXECUTOR_ACTION_VALUES),
+        allowed_actions=sorted(REMEDIABLE_ACTION_VALUES),
         approval_ttl_seconds=settings.RECOVERY_APPROVAL_TTL_SECONDS,
         active_executions=int(active_count),
+        autonomous_mode_enabled=settings.AUTONOMOUS_RECOVERY_ENABLED,
         containers=containers,
+    )
+
+
+@router.post(
+    "/recovery/mode",
+    response_model=RecoveryModeResponse,
+    summary="Toggle controlled autonomous remediation mode (operator token required)",
+)
+def set_recovery_mode(
+    body: RecoveryModeRequest,
+    request: Request,
+    x_operator_token: str | None = Header(default=None),
+) -> RecoveryModeResponse:
+    svc: RecoveryService = request.app.state.recovery_service
+    try:
+        enabled = svc.set_autonomous_mode(
+            enabled=body.autonomous_enabled,
+            actor=body.actor,
+            token_header=x_operator_token,
+        )
+    except RecoveryError as exc:
+        _raise_http(exc)
+    return RecoveryModeResponse(
+        autonomous_mode_enabled=enabled,
+        allowed_autonomous_action="DEACTIVATE_FAULT",
+        allowed_autonomous_risk="LOW",
+        updated_by=body.actor,
     )

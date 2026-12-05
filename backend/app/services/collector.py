@@ -43,11 +43,14 @@ class MetricsSnapshot:
     collected_at: datetime
     http_requests_by_series: dict[tuple[str, str, str, str], float]
     http_total_by_service: dict[str, float]
+    http_4xx_by_service: dict[str, float]
     http_5xx_by_service: dict[str, float]
     http_hist_by_service: dict[str, HistogramCumulative]
     db_hist: HistogramCumulative
     db_errors_total: float
     checkout_by_result: dict[str, float]
+    gauges: dict[str, float] = field(default_factory=dict)
+    gauge_by_service: dict[tuple[str, str], float] = field(default_factory=dict)
 
 
 @dataclass
@@ -89,6 +92,7 @@ def parse_prometheus_metrics(
     """Parse Prometheus text exposition using official prometheus_client parser."""
     http_by_series: dict[tuple[str, str, str, str], float] = {}
     http_total_by_service: dict[str, float] = defaultdict(float)
+    http_4xx_by_service: dict[str, float] = defaultdict(float)
     http_5xx_by_service: dict[str, float] = defaultdict(float)
     http_hist_by_service: dict[str, HistogramCumulative] = defaultdict(
         HistogramCumulative
@@ -96,6 +100,8 @@ def parse_prometheus_metrics(
     db_hist = HistogramCumulative()
     db_errors_total = 0.0
     checkout_by_result: dict[str, float] = defaultdict(float)
+    gauges: dict[str, float] = {}
+    gauge_by_service: dict[tuple[str, str], float] = {}
 
     for family in text_string_to_metric_families(metrics_text):
         for sample in family.samples:
@@ -115,7 +121,9 @@ def parse_prometheus_metrics(
                 status = labels.get("status", "")
                 http_by_series[(service, method, route, status)] = val
                 http_total_by_service[service] += val
-                if status.startswith("5"):
+                if status.startswith("4"):
+                    http_4xx_by_service[service] += val
+                elif status.startswith("5"):
                     http_5xx_by_service[service] += val
 
             elif sample_name.startswith("http_request_duration_seconds_"):
@@ -150,15 +158,31 @@ def parse_prometheus_metrics(
                 if result:
                     checkout_by_result[result] += val
 
+            elif sample_name in (
+                "demo_shop_db_pool_utilization_ratio",
+                "demo_shop_host_cpu_percent",
+                "demo_shop_host_memory_percent",
+                "demo_shop_host_memory_available_mb",
+            ):
+                gauges[sample_name] = val
+
+            elif sample_name == "demo_shop_http_latency_p99_seconds":
+                service = labels.get("service", "")
+                if service and service != "platform":
+                    gauge_by_service[("http_latency_p99_seconds", service)] = val
+
     return MetricsSnapshot(
         collected_at=collected_at,
         http_requests_by_series=http_by_series,
         http_total_by_service=dict(http_total_by_service),
+        http_4xx_by_service=dict(http_4xx_by_service),
         http_5xx_by_service=dict(http_5xx_by_service),
         http_hist_by_service=dict(http_hist_by_service),
         db_hist=db_hist,
         db_errors_total=db_errors_total,
         checkout_by_result=dict(checkout_by_result),
+        gauges=gauges,
+        gauge_by_service=gauge_by_service,
     )
 
 
@@ -584,9 +608,40 @@ class MetricCollector:
             _add("db_query_latency_p95_seconds", db_p95, "demo_shop_metrics")
             _add("db_query_latency_mean_seconds", db_mean, "demo_shop_metrics")
 
+        if metrics_snapshot is not None:
+            gauge_map = {
+                "demo_shop_db_pool_utilization_ratio": "db_pool_utilization_ratio",
+                "demo_shop_host_cpu_percent": "host_cpu_percent",
+                "demo_shop_host_memory_percent": "host_memory_percent",
+                "demo_shop_host_memory_available_mb": "host_memory_available_mb",
+            }
+            for src_gauge, dest_metric in gauge_map.items():
+                if src_gauge in metrics_snapshot.gauges:
+                    _add(dest_metric, metrics_snapshot.gauges[src_gauge], "demo_shop_metrics")
+            for (dest_metric, svc), gauge_val in metrics_snapshot.gauge_by_service.items():
+                _add(dest_metric, gauge_val, "demo_shop_metrics", {"service": svc})
+
         all_checkout_results = set(newest.checkout_by_result.keys()) | set(
             oldest.checkout_by_result.keys()
         )
+        for svc in MONITORED_SERVICES:
+            req_delta = max(
+                0.0,
+                newest.http_total_by_service.get(svc, 0.0)
+                - oldest.http_total_by_service.get(svc, 0.0),
+            )
+            err_4xx_delta = max(
+                0.0,
+                newest.http_4xx_by_service.get(svc, 0.0)
+                - oldest.http_4xx_by_service.get(svc, 0.0),
+            )
+            if req_delta >= min_reqs:
+                _add(
+                    "http_4xx_rate",
+                    round(err_4xx_delta / req_delta, 6),
+                    "demo_shop_metrics",
+                    {"service": svc},
+                )
         for result_name in sorted(all_checkout_results):
             delta = max(
                 0.0,

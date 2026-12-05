@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ControlledRecoveryPanel } from "../components/ControlledRecoveryPanel";
+import { IncidentJourneyPanel } from "../components/IncidentJourneyPanel";
 import { RecoveryVerificationPanel } from "../components/RecoveryVerificationPanel";
 import { SimilarIncidentsPanel } from "../components/SimilarIncidentsPanel";
 import {
@@ -253,6 +254,12 @@ export function IncidentDetailPage() {
           </span>
         </div>
       </div>
+
+      <IncidentJourneyPanel
+        incidentId={incident.id}
+        incidentStatus={incident.status}
+        refreshMs={refreshMs}
+      />
 
       <section aria-labelledby="ai-investigation-heading">
         <div className="section-header">

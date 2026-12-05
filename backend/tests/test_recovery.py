@@ -626,3 +626,132 @@ def test_execution_lifecycle_state_change_timeout_docker_failure_and_interrupted
         assert "op-secret-token-xyz" not in json.dumps(all_rec.json())
 
     engine.dispose()
+
+
+def test_deactivate_fault_autonomous_mode_journey_and_verification_metrics(
+    phase2_settings: Settings, clean_sentinel_db: str
+) -> None:
+    clock = FakeClock(datetime(2026, 6, 1, 16, 0, 0, tzinfo=timezone.utc))
+    engine = create_db_engine(phase2_settings)
+    sf = create_session_factory(engine)
+    inc_db, _ = _seed_incident_and_investigation(
+        sf,
+        now=clock.now(),
+        rule_id="D004",
+        service="demo-shop",
+        component="database",
+    )
+
+    from app.models.metric_sample import MetricSample
+    from app.services.detection import compute_anomaly_stats
+    from app.services.recovery_planner import plan_deterministic_recovery
+    from app.services.recovery_service import RecoveryService
+
+    with sf() as s:
+        for i in range(6):
+            s.add(
+                MetricSample(
+                    collected_at=clock.now() - timedelta(minutes=10 - i),
+                    metric_name="db_health_latency_ms",
+                    labels={},
+                    value=5.0 + (i % 2),
+                    source="test",
+                )
+            )
+        s.add(
+            MetricSample(
+                collected_at=clock.now() + timedelta(seconds=5),
+                metric_name="db_health_latency_ms",
+                labels={},
+                value=2100.0,
+                source="test",
+            )
+        )
+        s.commit()
+
+        stats = compute_anomaly_stats(
+            s,
+            metric_name="db_health_latency_ms",
+            affected_service="demo-shop",
+            now=clock.now() + timedelta(seconds=5),
+            observed_value=2100.0,
+            threshold=500.0,
+        )
+        assert stats["detection_method"] == "threshold + statistical_zscore"
+        assert stats["z_score"] is not None and stats["z_score"] > 3.0
+        assert 0.0 < stats["anomaly_score"] <= 1.0
+
+    settings = _recovery_settings(phase2_settings)
+    fake_exec = FakeExecutorClient(container_status="running")
+    deactivated: list[str] = []
+
+    async def _active_faults() -> list[dict[str, object]]:
+        return [{"id": "F001", "name": "Database Latency", "enabled": True}]
+
+    async def _deactivate(fault_id: str) -> dict[str, object]:
+        deactivated.append(fault_id)
+        return {"fault": {"id": fault_id, "enabled": False}}
+
+    svc = RecoveryService(
+        settings=settings,
+        session_factory=sf,
+        clock=clock,
+        executor_client=fake_exec,
+        active_faults_fetcher=_active_faults,
+        fault_deactivator=_deactivate,
+    )
+
+    # Without active_faults -> NO_SAFE_ACTION (preserves safety unit invariant)
+    with sf() as s:
+        inc = s.get(Incident, inc_db)
+        inv = s.scalars(select(Investigation).where(Investigation.incident_id == inc_db)).first()
+        assert inc is not None and inv is not None
+        no_fault_decision = plan_deterministic_recovery(
+            settings=settings,
+            incident=inc,
+            investigation=inv,
+            active_incidents=[inc],
+            container_state=ContainerState(target="demo-shop", exists=True, status="running"),
+            active_faults=None,
+        )
+        assert no_fault_decision.action == RecoveryAction.NO_SAFE_ACTION
+
+    # Enable autonomous mode and process LOW-risk DEACTIVATE_FAULT
+    svc.set_autonomous_mode(enabled=True, actor="sec-op", token_header="op-secret-token-xyz")
+    handled = asyncio.run(svc.process_autonomous_remediations())
+    assert handled == 1
+
+    queued_id = svc._queue.get_nowait()
+    asyncio.run(svc.execute_execution(queued_id))
+    assert deactivated == ["F001"]
+
+    app = create_app(settings, clock=clock, recovery_executor_client=fake_exec)
+    with TestClient(app) as client:
+        # Mode endpoint requires valid operator token
+        assert (
+            client.post("/api/v1/recovery/mode", json={"autonomous_enabled": False, "actor": "op"}).status_code
+            == 401
+        )
+        mode_res = client.post(
+            "/api/v1/recovery/mode",
+            headers={"X-Operator-Token": "op-secret-token-xyz"},
+            json={"autonomous_enabled": True, "actor": "op"},
+        )
+        assert mode_res.status_code == 200
+        assert mode_res.json()["autonomous_mode_enabled"] is True
+
+        journey = client.get(f"/api/v1/incidents/{inc_db}/journey")
+        assert journey.status_code == 200
+        stages = journey.json()["stages"]
+        assert len(stages) == 11
+        by_key = {st["key"]: st for st in stages}
+        assert by_key["REMEDIATION_PLANNED"]["status"] == "COMPLETED"
+        assert by_key["HUMAN_APPROVAL"]["status"] == "COMPLETED"
+        assert by_key["REMEDIATION_EXECUTED"]["status"] == "COMPLETED"
+
+        ver = client.get(f"/api/v1/incidents/{inc_db}/verification")
+        assert ver.status_code == 200
+        assert ver.json()["execution_action"] == "DEACTIVATE_FAULT"
+        assert "before_after_metrics" in ver.json()
+
+    engine.dispose()

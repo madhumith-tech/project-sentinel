@@ -58,6 +58,53 @@ export function IncidentsPage() {
             Rule-detected incidents persisted in the Sentinel database.
           </p>
         </div>
+        <div className="quick-chips" role="group" aria-label="Quick Filters">
+          <button
+            type="button"
+            className={`secondary-button ${!severity && !statusFilter ? "nav-link-active" : ""}`}
+            onClick={() => {
+              setSeverity("");
+              setStatusFilter("");
+              setService("");
+              setOffset(0);
+            }}
+          >
+            All
+          </button>
+          <button
+            type="button"
+            className={`secondary-button ${statusFilter === "OPEN" ? "nav-link-active" : ""}`}
+            onClick={() => {
+              setStatusFilter("OPEN");
+              setOffset(0);
+            }}
+          >
+            Active
+          </button>
+          <button
+            type="button"
+            className={`secondary-button ${statusFilter === "RESOLVED" ? "nav-link-active" : ""}`}
+            onClick={() => {
+              setStatusFilter("RESOLVED");
+              setOffset(0);
+            }}
+          >
+            Resolved
+          </button>
+          {(["CRITICAL", "HIGH", "MEDIUM", "LOW"] as const).map((lvl) => (
+            <button
+              key={lvl}
+              type="button"
+              className={`secondary-button ${severity === lvl ? "nav-link-active" : ""}`}
+              onClick={() => {
+                setSeverity(lvl);
+                setOffset(0);
+              }}
+            >
+              {lvl}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="filter-bar">

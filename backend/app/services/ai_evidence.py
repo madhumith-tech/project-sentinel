@@ -143,19 +143,49 @@ def _rule_threshold_for(rule_id: str, settings: Settings) -> dict[str, Any]:
             "condition": "== 1 (degraded)",
             "sustain_seconds": settings.DETECTION_SUSTAIN_SECONDS,
         },
+        "D007": {
+            "metric": "db_pool_utilization_ratio",
+            "condition": f">= {settings.DETECTION_DB_POOL_UTILIZATION_THRESHOLD:.2f}",
+            "sustain_seconds": settings.DETECTION_SUSTAIN_SECONDS,
+        },
     }
     return mapping.get(rule_id, {"metric": "unknown", "condition": "unknown"})
 
 
 def _relevant_metric_names_for_incident(incident: Incident) -> set[str]:
-    base = {"demo_shop_up", "component_health", "db_health_latency_ms"}
+    base = {
+        "demo_shop_up",
+        "component_health",
+        "db_health_latency_ms",
+        "host_cpu_percent",
+        "host_memory_percent",
+    }
     rule_specific = {
         "D001": set(),
-        "D002": {"http_error_rate", "http_request_rate"},
-        "D003": {"http_latency_p95_seconds", "http_latency_mean_seconds", "http_request_rate"},
-        "D004": {"db_query_latency_p95_seconds", "db_query_latency_mean_seconds", "db_error_rate"},
-        "D005": {"db_error_rate", "db_query_latency_p95_seconds"},
-        "D006": {"http_latency_p95_seconds", "db_query_latency_p95_seconds"},
+        "D002": {"http_error_rate", "http_4xx_rate", "http_request_rate"},
+        "D003": {
+            "http_latency_p95_seconds",
+            "http_latency_p99_seconds",
+            "http_latency_mean_seconds",
+            "http_request_rate",
+        },
+        "D004": {
+            "db_query_latency_p95_seconds",
+            "db_query_latency_mean_seconds",
+            "db_error_rate",
+            "db_pool_utilization_ratio",
+        },
+        "D005": {"db_error_rate", "db_query_latency_p95_seconds", "db_pool_utilization_ratio"},
+        "D006": {
+            "http_latency_p95_seconds",
+            "db_query_latency_p95_seconds",
+            "db_pool_utilization_ratio",
+        },
+        "D007": {
+            "db_pool_utilization_ratio",
+            "db_query_latency_p95_seconds",
+            "db_health_latency_ms",
+        },
     }
     return base | rule_specific.get(incident.rule_id, set())
 

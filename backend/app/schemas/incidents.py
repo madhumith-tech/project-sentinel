@@ -68,3 +68,20 @@ class IncidentEvidenceResponse(BaseModel):
 
 class AcknowledgeIncidentRequest(BaseModel):
     acknowledged_by: str | None = Field(default=None, max_length=64)
+
+
+class IncidentJourneyStageOut(BaseModel):
+    stage_number: int
+    key: str
+    title: str
+    status: str  # PENDING | RUNNING | COMPLETED | FAILED | SKIPPED
+    timestamp: datetime | None = None
+    summary: str
+    details: dict[str, Any] = Field(default_factory=dict)
+
+
+class IncidentJourneyResponse(BaseModel):
+    incident_id: int
+    incident_status: str
+    current_stage: str
+    stages: list[IncidentJourneyStageOut]

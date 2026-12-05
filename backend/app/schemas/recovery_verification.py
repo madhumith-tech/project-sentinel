@@ -39,16 +39,29 @@ class RecoveryVerificationOut(BaseModel):
     observations: list[VerificationObservationOut] = Field(default_factory=list)
 
 
+class MetricComparisonRowOut(BaseModel):
+    metric_name: str
+    service: str | None = None
+    unit: str = ""
+    before_value: float | None = None
+    after_value: float | None = None
+    delta: float | None = None
+    improved: bool | None = None
+
+
 class ExecutionVerificationDetailResponse(BaseModel):
     execution_id: int
     execution_status: str
     execution_verification_status: str
+    outcome_label: str = "PENDING"
+    next_suggested_action: str | None = None
     incident_id: int
     max_runs: int
     can_retry: bool
     retry_disabled_reason: str | None = None
     latest: RecoveryVerificationOut | None = None
     history: list[RecoveryVerificationOut] = Field(default_factory=list)
+    before_after_metrics: list[MetricComparisonRowOut] = Field(default_factory=list)
 
 
 class IncidentVerificationDetailResponse(BaseModel):
@@ -58,11 +71,14 @@ class IncidentVerificationDetailResponse(BaseModel):
     execution_action: str | None = None
     execution_target: str | None = None
     execution_verification_status: str | None = None
+    outcome_label: str = "PENDING"
+    next_suggested_action: str | None = None
     max_runs: int
     can_retry: bool
     retry_disabled_reason: str | None = None
     latest: RecoveryVerificationOut | None = None
     history: list[RecoveryVerificationOut] = Field(default_factory=list)
+    before_after_metrics: list[MetricComparisonRowOut] = Field(default_factory=list)
 
 
 class RetryVerificationRequest(BaseModel):

@@ -16,6 +16,8 @@ import {
   fetchMonitoringConfig,
   getRefreshIntervalMs,
 } from "../services/monitoringApi";
+import { fetchLiveTelemetry } from "../services/demoShopApi";
+import type { LiveTelemetryResponse } from "../types/demoShop";
 import type { MetricHistoryPoint } from "../types/monitoring";
 
 type TimeRangeKey = "15m" | "1h" | "6h";
@@ -64,12 +66,20 @@ function mergeSeries(
 
 export function MetricsPage() {
   const [range, setRange] = useState<TimeRangeKey>("15m");
+  const [showExtended, setShowExtended] = useState<boolean>(false);
   const refreshMs = getRefreshIntervalMs();
 
   const { data: config } = useQuery({
     queryKey: ["monitoring-config"],
     queryFn: fetchMonitoringConfig,
     staleTime: 60_000,
+  });
+
+  const liveTelemetryQuery = useQuery<LiveTelemetryResponse>({
+    queryKey: ["metrics-live-telemetry"],
+    queryFn: () => fetchLiveTelemetry(60),
+    refetchInterval: refreshMs,
+    retry: false,
   });
 
   const metricsQuery = useQuery({
@@ -159,6 +169,48 @@ export function MetricsPage() {
     refetchInterval: refreshMs,
   });
 
+  const extendedQuery = useQuery({
+    queryKey: ["metrics-extended-charts", range],
+    enabled: showExtended,
+    queryFn: async () => {
+      const to = new Date();
+      const from = new Date(to.getTime() - RANGE_MINUTES[range] * 60_000);
+      const fromIso = from.toISOString();
+      const toIso = to.toISOString();
+      const [p99Prod, p99Pay, dbPoolUtil, hostCpu, hostMem] = await Promise.all([
+        fetchMetricHistory({
+          metric: "http_latency_p99_seconds",
+          service: "product-api",
+          from: fromIso,
+          to: toIso,
+        }).catch(() => ({ points: [] })),
+        fetchMetricHistory({
+          metric: "http_latency_p99_seconds",
+          service: "payment-api",
+          from: fromIso,
+          to: toIso,
+        }).catch(() => ({ points: [] })),
+        fetchMetricHistory({
+          metric: "db_pool_utilization_ratio",
+          from: fromIso,
+          to: toIso,
+        }).catch(() => ({ points: [] })),
+        fetchMetricHistory({
+          metric: "host_cpu_percent",
+          from: fromIso,
+          to: toIso,
+        }).catch(() => ({ points: [] })),
+        fetchMetricHistory({
+          metric: "host_memory_percent",
+          from: fromIso,
+          to: toIso,
+        }).catch(() => ({ points: [] })),
+      ]);
+      return { p99Prod, p99Pay, dbPoolUtil, hostCpu, hostMem };
+    },
+    refetchInterval: showExtended ? refreshMs : false,
+  });
+
   const requestRateData = useMemo(
     () =>
       mergeSeries(
@@ -196,6 +248,37 @@ export function MetricsPage() {
     () => mergeSeries(metricsQuery.data?.dbErrRate.points, undefined),
     [metricsQuery.data],
   );
+  const p99Data = useMemo(
+    () =>
+      mergeSeries(
+        extendedQuery.data?.p99Prod.points,
+        extendedQuery.data?.p99Pay.points,
+      ),
+    [extendedQuery.data],
+  );
+  const poolUtilData = useMemo(
+    () =>
+      mergeSeries(
+        extendedQuery.data?.dbPoolUtil.points,
+        undefined,
+        (v) => Number((v * 100).toFixed(1)),
+      ),
+    [extendedQuery.data],
+  );
+  const hostResourceData = useMemo(
+    () =>
+      mergeSeries(
+        extendedQuery.data?.hostCpu.points,
+        extendedQuery.data?.hostMem.points,
+      ),
+    [extendedQuery.data],
+  );
+
+  const liveTel =
+    liveTelemetryQuery.data &&
+    typeof liveTelemetryQuery.data.p95_latency_ms === "number"
+      ? liveTelemetryQuery.data
+      : null;
 
   const hasData =
     requestRateData.length > 0 ||
@@ -223,8 +306,56 @@ export function MetricsPage() {
               {key}
             </button>
           ))}
+          <button
+            type="button"
+            className={`secondary-button ${showExtended ? "nav-link-active" : ""}`}
+            onClick={() => setShowExtended((prev) => !prev)}
+          >
+            {showExtended ? "Hide Extended Series" : "Extended Series (p99/Pool/Host)"}
+          </button>
         </div>
       </div>
+
+      {liveTel && (
+        <div className="cards-grid">
+          <div className="status-card">
+            <h4 className="fault-card-title">Live p95 / p99 Latency</h4>
+            <div className="status-card-value">
+              {liveTel.p95_latency_ms.toFixed(0)} ms / {liveTel.p99_latency_ms.toFixed(0)} ms
+            </div>
+            <div className="status-card-detail">
+              4xx: {(liveTel.error_4xx_rate * 100).toFixed(1)}% · 5xx:{" "}
+              {(liveTel.error_5xx_rate * 100).toFixed(1)}%
+            </div>
+          </div>
+          <div className="status-card">
+            <h4 className="fault-card-title">Live DB Pool Utilization</h4>
+            <div className="status-card-value">
+              {liveTel.db_pool.utilization_ratio !== null
+                ? `${(liveTel.db_pool.utilization_ratio * 100).toFixed(0)}%`
+                : "N/A"}
+            </div>
+            <div className="status-card-detail">
+              Checked out: {liveTel.db_pool.checked_out ?? "—"} / {liveTel.db_pool.size ?? "—"}
+            </div>
+          </div>
+          <div className="status-card">
+            <h4 className="fault-card-title">Container Host Resources ({liveTel.host.source})</h4>
+            <div className="status-card-value">
+              CPU:{" "}
+              {liveTel.host.cpu_percent !== null
+                ? `${liveTel.host.cpu_percent.toFixed(1)}%`
+                : "unavailable"}
+            </div>
+            <div className="status-card-detail">
+              Memory:{" "}
+              {liveTel.host.memory_percent !== null
+                ? `${liveTel.host.memory_percent.toFixed(1)}% (${liveTel.host.memory_available_mb?.toFixed(0)} MB free)`
+                : "unavailable on host OS"}
+            </div>
+          </div>
+        </div>
+      )}
 
       {metricsQuery.isLoading ? (
         <div className="empty-panel">Loading metric history...</div>
@@ -438,6 +569,95 @@ export function MetricsPage() {
               </ResponsiveContainer>
             </div>
           </section>
+
+          {showExtended && (
+            <>
+              <section className="chart-card">
+                <h3 className="chart-title">HTTP Latency p99 (s)</h3>
+            <div className="chart-box">
+              <ResponsiveContainer width="100%" height={240}>
+                <LineChart data={p99Data}>
+                  <CartesianGrid stroke="#1f2d45" strokeDasharray="3 3" />
+                  <XAxis dataKey="time" stroke="#9aa9c1" fontSize={11} />
+                  <YAxis stroke="#9aa9c1" fontSize={11} unit="s" />
+                  <Tooltip />
+                  <Legend />
+                  <Line
+                    type="monotone"
+                    dataKey="primary"
+                    name="product-api p99"
+                    stroke="#60a5fa"
+                    dot={false}
+                    connectNulls={false}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="secondary"
+                    name="payment-api p99"
+                    stroke="#c084fc"
+                    dot={false}
+                    connectNulls={false}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </section>
+
+          <section className="chart-card">
+            <h3 className="chart-title">DB Pool Utilization (%)</h3>
+            <div className="chart-box">
+              <ResponsiveContainer width="100%" height={240}>
+                <LineChart data={poolUtilData}>
+                  <CartesianGrid stroke="#1f2d45" strokeDasharray="3 3" />
+                  <XAxis dataKey="time" stroke="#9aa9c1" fontSize={11} />
+                  <YAxis stroke="#9aa9c1" fontSize={11} unit="%" />
+                  <Tooltip />
+                  <Legend />
+                  <Line
+                    type="monotone"
+                    dataKey="primary"
+                    name="pool_utilization (%)"
+                    stroke="#22d3ee"
+                    dot={false}
+                    connectNulls={false}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </section>
+
+          <section className="chart-card">
+            <h3 className="chart-title">Container Host CPU &amp; Memory (%)</h3>
+            <div className="chart-box">
+              <ResponsiveContainer width="100%" height={240}>
+                <LineChart data={hostResourceData}>
+                  <CartesianGrid stroke="#1f2d45" strokeDasharray="3 3" />
+                  <XAxis dataKey="time" stroke="#9aa9c1" fontSize={11} />
+                  <YAxis stroke="#9aa9c1" fontSize={11} unit="%" />
+                  <Tooltip />
+                  <Legend />
+                  <Line
+                    type="monotone"
+                    dataKey="primary"
+                    name="CPU %"
+                    stroke="#38bdf8"
+                    dot={false}
+                    connectNulls={false}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="secondary"
+                    name="Memory %"
+                    stroke="#fb923c"
+                    dot={false}
+                    connectNulls={false}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </section>
+            </>
+          )}
         </div>
       )}
     </main>

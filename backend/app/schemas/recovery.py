@@ -7,7 +7,9 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-RecoveryActionLiteral = Literal["RESTART_SERVICE", "START_SERVICE", "NO_SAFE_ACTION"]
+RecoveryActionLiteral = Literal[
+    "RESTART_SERVICE", "START_SERVICE", "DEACTIVATE_FAULT", "NO_SAFE_ACTION"
+]
 
 
 class RecoveryPolicyCheckOut(BaseModel):
@@ -132,4 +134,17 @@ class RecoveryStatusResponse(BaseModel):
     allowed_actions: list[str]
     approval_ttl_seconds: int
     active_executions: int
+    autonomous_mode_enabled: bool = False
     containers: list[ContainerStateOut] = Field(default_factory=list)
+
+
+class RecoveryModeRequest(BaseModel):
+    autonomous_enabled: bool
+    actor: str = Field(default="operator", min_length=1, max_length=64)
+
+
+class RecoveryModeResponse(BaseModel):
+    autonomous_mode_enabled: bool
+    allowed_autonomous_action: str
+    allowed_autonomous_risk: str
+    updated_by: str

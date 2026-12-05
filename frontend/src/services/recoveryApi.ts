@@ -1,6 +1,7 @@
 import { getApiBaseUrl } from "./healthApi";
 import type {
   RecoveryExecution,
+  RecoveryModeResponse,
   RecoveryPlan,
   RecoveryStatusResponse,
 } from "../types/recovery";
@@ -118,6 +119,27 @@ export async function executeRecoveryPlan(params: {
         "X-Operator-Token": params.operatorToken,
       },
       body: JSON.stringify({
+        actor: params.actor,
+      }),
+    },
+  );
+}
+
+export async function setRecoveryAutonomousMode(params: {
+  autonomousEnabled: boolean;
+  actor: string;
+  operatorToken: string;
+}): Promise<RecoveryModeResponse> {
+  return fetchJson<RecoveryModeResponse>(
+    `${getApiBaseUrl()}/api/v1/recovery/mode`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Operator-Token": params.operatorToken,
+      },
+      body: JSON.stringify({
+        autonomous_enabled: params.autonomousEnabled,
         actor: params.actor,
       }),
     },

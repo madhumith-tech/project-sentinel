@@ -1,6 +1,7 @@
 export type RecoveryAction =
   | "RESTART_SERVICE"
   | "START_SERVICE"
+  | "DEACTIVATE_FAULT"
   | "NO_SAFE_ACTION";
 
 export type RecoveryRisk = "LOW" | "MEDIUM" | "HIGH";
@@ -90,5 +91,13 @@ export interface RecoveryStatusResponse {
   allowed_actions: string[];
   approval_ttl_seconds: number;
   active_executions: number;
+  autonomous_mode_enabled?: boolean;
   containers: ContainerStateItem[];
+}
+
+export interface RecoveryModeResponse {
+  autonomous_mode_enabled: boolean;
+  allowed_autonomous_action: string;
+  allowed_autonomous_risk: string;
+  updated_by: string;
 }

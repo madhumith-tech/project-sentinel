@@ -24,6 +24,9 @@ class FaultStateOut(BaseModel):
     id: str
     name: str
     description: str
+    severity: str = "HIGH"
+    affected_component: str = "platform"
+    affected_endpoints: list[str] = Field(default_factory=list)
     enabled: bool
     config: dict[str, Any]
     default_config: dict[str, Any]

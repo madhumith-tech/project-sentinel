@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse
 
 from app.core.database import DatabaseUnavailableError, run_db_operation
@@ -12,12 +12,14 @@ from app.schemas.checkout import (
     CheckoutResponse,
     OrderDetailResponse,
     OrderItemOut,
+    OrderListResponse,
 )
 from app.services.checkout import (
     InsufficientStockError,
     ProductNotFoundError,
     execute_checkout_transaction,
     get_order_by_id,
+    list_recent_orders,
 )
 
 router = APIRouter(prefix="/api/v1", tags=["Checkout & Orders"])
@@ -76,6 +78,59 @@ def checkout(payload: CheckoutRequest, request: Request) -> JSONResponse:
         created_at=result.created_at,
     )
     return JSONResponse(status_code=result.http_status, content=body.model_dump(mode="json"))
+
+
+@router.get(
+    "/orders",
+    response_model=OrderListResponse,
+    status_code=status.HTTP_200_OK,
+    summary="List paginated Demo Shop order history",
+)
+def list_orders(
+    request: Request,
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+) -> OrderListResponse:
+    """Return newest orders with payment outcomes and line items."""
+    request_id: str | None = getattr(request.state, "request_id", None)
+
+    def _query(session) -> OrderListResponse:
+        orders, total, products_map = list_recent_orders(session, limit=limit, offset=offset)
+        items: list[OrderDetailResponse] = []
+        for order in orders:
+            items.append(
+                OrderDetailResponse(
+                    id=order.id,
+                    status=order.status,  # type: ignore[arg-type]
+                    total_amount=order.total_amount,
+                    payment_method=order.payment.payment_method if order.payment else None,
+                    payment_status=order.payment.status if order.payment else None,
+                    failure_reason=order.payment.failure_reason if order.payment else None,
+                    items=[
+                        OrderItemOut(
+                            product_id=it.product_id,
+                            sku=products_map[it.product_id].sku if it.product_id in products_map else None,
+                            name=products_map[it.product_id].name if it.product_id in products_map else None,
+                            quantity=it.quantity,
+                            unit_price=it.unit_price,
+                            line_total=it.line_total,
+                        )
+                        for it in order.items
+                    ],
+                    created_at=order.created_at.isoformat(),
+                )
+            )
+        return OrderListResponse(items=items, total=total, limit=limit, offset=offset)
+
+    return run_db_operation(
+        session_factory=request.app.state.session_factory,
+        fault_engine=request.app.state.fault_engine,
+        telemetry=request.app.state.telemetry,
+        operation="orders_list",
+        service="payment-api",
+        fn=_query,
+        request_id=request_id,
+    )
 
 
 @router.get(

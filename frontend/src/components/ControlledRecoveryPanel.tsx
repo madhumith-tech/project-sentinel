@@ -229,12 +229,22 @@ export function ControlledRecoveryPanel({
         </div>
         <div className="controls-bar">
           {recoveryStatus && (
-            <span className="meta-pill">
-              Recovery:{" "}
-              <strong>
-                {recoveryStatus.enabled ? "Enabled" : "Disabled (no token)"}
-              </strong>
-            </span>
+            <>
+              <span className="meta-pill">
+                Recovery:{" "}
+                <strong>
+                  {recoveryStatus.enabled ? "Enabled" : "Disabled (no token)"}
+                </strong>
+              </span>
+              <span className="meta-pill">
+                Mode:{" "}
+                <strong>
+                  {recoveryStatus.autonomous_mode_enabled
+                    ? "Mode 2 (Autonomous LOW-risk)"
+                    : "Mode 1 (Human Approval)"}
+                </strong>
+              </span>
+            </>
           )}
           <button
             type="button"
@@ -308,6 +318,26 @@ export function ControlledRecoveryPanel({
               <span className="meta-pill">
                 Action: <strong>{selectedPlan.action}</strong>
               </span>
+              {Boolean(
+                (
+                  selectedPlan.policy_result as {
+                    remediation_params?: { fault_id?: string };
+                  }
+                )?.remediation_params?.fault_id,
+              ) && (
+                <span className="meta-pill">
+                  Fault:{" "}
+                  <strong>
+                    {
+                      (
+                        selectedPlan.policy_result as {
+                          remediation_params?: { fault_id?: string };
+                        }
+                      ).remediation_params?.fault_id
+                    }
+                  </strong>
+                </span>
+              )}
               <span className="meta-pill">
                 Target: <strong>{selectedPlan.target ?? "None"}</strong>
               </span>

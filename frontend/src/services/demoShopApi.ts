@@ -6,6 +6,8 @@ import type {
   DemoShopHealthResponse,
   DemoShopStatusSnapshot,
   FaultListResponse,
+  LiveTelemetryResponse,
+  OrderListResponse,
   PaymentMethod,
   ProductListResponse,
 } from "../types/demoShop";
@@ -37,6 +39,15 @@ async function fetchWithTimeout(
       },
       signal: controller.signal,
     });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw new Error(
+        `Demo Shop request timed out (${getDemoShopBaseUrl()}).`,
+      );
+    }
+    throw new Error(
+      `Cannot reach Demo Shop at ${getDemoShopBaseUrl()}. Confirm sentinel-demo-shop is running and CORS allows this origin.`,
+    );
   } finally {
     window.clearTimeout(timer);
   }
@@ -97,9 +108,22 @@ export async function fetchDemoShopHealth(): Promise<DemoShopStatusSnapshot> {
   }
 }
 
-export async function fetchProducts(): Promise<ProductListResponse> {
+export async function fetchProducts(params?: {
+  q?: string;
+  category?: string;
+}): Promise<ProductListResponse> {
   const base = getDemoShopBaseUrl();
-  const response = await fetchWithTimeout(`${base}/api/v1/products`);
+  const query = new URLSearchParams();
+  if (params?.q && params.q.trim()) {
+    query.set("q", params.q.trim());
+  }
+  if (params?.category && params.category.trim()) {
+    query.set("category", params.category.trim());
+  }
+  const qs = query.toString();
+  const response = await fetchWithTimeout(
+    `${base}/api/v1/products${qs ? `?${qs}` : ""}`,
+  );
   if (!response.ok) {
     const msg = await parseErrorMessage(
       response,
@@ -108,6 +132,41 @@ export async function fetchProducts(): Promise<ProductListResponse> {
     throw new Error(msg);
   }
   return (await response.json()) as ProductListResponse;
+}
+
+export async function fetchOrders(
+  limit = 10,
+  offset = 0,
+): Promise<OrderListResponse> {
+  const base = getDemoShopBaseUrl();
+  const response = await fetchWithTimeout(
+    `${base}/api/v1/orders?limit=${limit}&offset=${offset}`,
+  );
+  if (!response.ok) {
+    const msg = await parseErrorMessage(
+      response,
+      `Failed to load orders (HTTP ${response.status}).`,
+    );
+    throw new Error(msg);
+  }
+  return (await response.json()) as OrderListResponse;
+}
+
+export async function fetchLiveTelemetry(
+  windowSeconds = 60,
+): Promise<LiveTelemetryResponse> {
+  const base = getDemoShopBaseUrl();
+  const response = await fetchWithTimeout(
+    `${base}/api/v1/telemetry/live?window_seconds=${windowSeconds}`,
+  );
+  if (!response.ok) {
+    const msg = await parseErrorMessage(
+      response,
+      `Failed to load live telemetry (HTTP ${response.status}).`,
+    );
+    throw new Error(msg);
+  }
+  return (await response.json()) as LiveTelemetryResponse;
 }
 
 export async function submitCheckout(

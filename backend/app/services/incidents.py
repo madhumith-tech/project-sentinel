@@ -21,7 +21,12 @@ from app.models.incident import (
     IncidentStatus,
 )
 from app.services.collector import HealthSnapshot
-from app.services.detection import RuleEvaluation, SampleState, evaluate_all_rules
+from app.services.detection import (
+    RuleEvaluation,
+    SampleState,
+    compute_anomaly_stats,
+    evaluate_all_rules,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -288,6 +293,14 @@ def process_detection_results(
                     )
                 )
 
+                anomaly_stats = compute_anomaly_stats(
+                    session,
+                    metric_name=ev.metric_name,
+                    affected_service=ev.affected_service,
+                    now=now,
+                    observed_value=ev.latest_value,
+                    threshold=ev.threshold,
+                )
                 _append_evidence(
                     session,
                     incident_id=incident.id,
@@ -305,6 +318,7 @@ def process_detection_results(
                         "component": ev.affected_component,
                         "fired_signals": list(ev.fired_signals),
                         "samples": ev.sustain_samples,
+                        "anomaly_analysis": anomaly_stats,
                     },
                 )
                 _append_evidence(

@@ -27,6 +27,7 @@ from app.core.database import Base
 class RecoveryAction(str, Enum):
     RESTART_SERVICE = "RESTART_SERVICE"
     START_SERVICE = "START_SERVICE"
+    DEACTIVATE_FAULT = "DEACTIVATE_FAULT"
     NO_SAFE_ACTION = "NO_SAFE_ACTION"
 
 

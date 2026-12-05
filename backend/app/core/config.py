@@ -73,13 +73,17 @@ class Settings(BaseSettings):
     DETECTION_ERROR_RATE_THRESHOLD: float = Field(default=0.20, gt=0, le=1.0)
     DETECTION_LATENCY_P95_THRESHOLD_SECONDS: float = Field(default=1.0, gt=0)
     DETECTION_DB_LATENCY_THRESHOLD_SECONDS: float = Field(default=0.5, gt=0)
+    DETECTION_DB_POOL_UTILIZATION_THRESHOLD: float = Field(default=0.80, gt=0, le=1.0)
     DIAGNOSTIC_EVENTS_EVIDENCE_LIMIT: int = Field(default=50, ge=1, le=500)
 
-    # Phase 3 AI Incident Investigation (Adaption AI + Local Fallback)
+    # Phase 3 AI Incident Investigation (Adaption AI + Gemini REST + Local Fallback)
     ADAPTION_AI_ENABLED: bool = False
     ADAPTION_API_KEY: str = ""
     ADAPTION_AI_BASE_URL: str = "https://api.prod.adaptionlabs.ai"
     ADAPTION_AI_MODEL: str = ""
+    GEMINI_API_ENABLED: bool = False
+    GEMINI_API_KEY: str = ""
+    GEMINI_AI_MODEL: str = "gemini-2.5-flash"
     AI_REQUEST_TIMEOUT_SECONDS: float = Field(default=60.0, gt=0)
     AI_MAX_RETRIES: int = Field(default=2, ge=0, le=5)
     AI_AUTO_INVESTIGATE: bool = True
@@ -91,6 +95,7 @@ class Settings(BaseSettings):
     RECOVERY_EXECUTOR_SHARED_SECRET: str = ""
     RECOVERY_REQUEST_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0)
     RECOVERY_APPROVAL_TTL_SECONDS: int = Field(default=600, ge=60, le=3600)
+    AUTONOMOUS_RECOVERY_ENABLED: bool = False
 
     # Phase 5 Recovery Verification
     RECOVERY_VERIFICATION_ENABLED: bool = True

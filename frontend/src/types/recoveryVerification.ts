@@ -40,6 +40,16 @@ export interface RecoveryVerificationRun {
   observations: VerificationObservation[];
 }
 
+export interface MetricComparisonRow {
+  metric_name: string;
+  service: string | null;
+  unit: string;
+  before_value: number | null;
+  after_value: number | null;
+  delta: number | null;
+  improved: boolean | null;
+}
+
 export interface IncidentVerificationDetail {
   incident_id: number;
   execution_id: number | null;
@@ -47,9 +57,12 @@ export interface IncidentVerificationDetail {
   execution_action: string | null;
   execution_target: string | null;
   execution_verification_status: string | null;
+  outcome_label?: string;
+  next_suggested_action?: string | null;
   max_runs: number;
   can_retry: boolean;
   retry_disabled_reason: string | null;
   latest: RecoveryVerificationRun | null;
   history: RecoveryVerificationRun[];
+  before_after_metrics?: MetricComparisonRow[];
 }

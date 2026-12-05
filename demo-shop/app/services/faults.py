@@ -40,8 +40,11 @@ class FaultDefinition:
     id: str
     name: str
     description: str
-    param_type: str  # "latency" | "error_rate" | "none"
+    param_type: str  # "latency" | "error_rate" | "hold_seconds" | "rps" | "none"
     default_config: dict[str, Any]
+    severity: str = "HIGH"
+    affected_component: str = "platform"
+    affected_endpoints: tuple[str, ...] = ()
 
 
 @dataclass
@@ -77,6 +80,9 @@ class FaultEngine:
                 ),
                 param_type="latency",
                 default_config={"latency_seconds": default_latency},
+                severity="HIGH",
+                affected_component="database",
+                affected_endpoints=("/api/v1/products", "/api/v1/checkout", "/api/v1/health"),
             ),
             FaultDefinition(
                 id="F002",
@@ -87,6 +93,9 @@ class FaultEngine:
                 ),
                 param_type="latency",
                 default_config={"latency_seconds": default_latency},
+                severity="MEDIUM",
+                affected_component="product-api",
+                affected_endpoints=("/api/v1/products", "/api/v1/inventory"),
             ),
             FaultDefinition(
                 id="F003",
@@ -97,6 +106,9 @@ class FaultEngine:
                 ),
                 param_type="latency",
                 default_config={"latency_seconds": default_latency},
+                severity="MEDIUM",
+                affected_component="payment-api",
+                affected_endpoints=("/api/v1/checkout", "/api/v1/orders"),
             ),
             FaultDefinition(
                 id="F004",
@@ -107,6 +119,9 @@ class FaultEngine:
                 ),
                 param_type="error_rate",
                 default_config={"error_rate": 1.0},
+                severity="HIGH",
+                affected_component="product-api",
+                affected_endpoints=("/api/v1/products",),
             ),
             FaultDefinition(
                 id="F005",
@@ -117,6 +132,9 @@ class FaultEngine:
                 ),
                 param_type="error_rate",
                 default_config={"error_rate": 1.0},
+                severity="HIGH",
+                affected_component="payment-api",
+                affected_endpoints=("/api/v1/checkout",),
             ),
             FaultDefinition(
                 id="F006",
@@ -127,6 +145,74 @@ class FaultEngine:
                 ),
                 param_type="none",
                 default_config={},
+                severity="CRITICAL",
+                affected_component="database",
+                affected_endpoints=("/api/v1/products", "/api/v1/checkout", "/api/v1/health"),
+            ),
+            FaultDefinition(
+                id="F007",
+                name="Database Connection Pressure",
+                description=(
+                    "Holds bounded PostgreSQL pool connections during Demo Shop queries "
+                    "to elevate pool utilization and query wait time."
+                ),
+                param_type="hold_seconds",
+                default_config={"hold_seconds": min(1.2, max_latency)},
+                severity="HIGH",
+                affected_component="database",
+                affected_endpoints=("/api/v1/products", "/api/v1/checkout"),
+            ),
+            FaultDefinition(
+                id="F008",
+                name="Payment API Timeout",
+                description=(
+                    "Delays payment gateway handling and aborts checkout with HTTP 504 "
+                    "before creating duplicate orders."
+                ),
+                param_type="latency",
+                default_config={"latency_seconds": min(1.5, max_latency)},
+                severity="HIGH",
+                affected_component="payment-api",
+                affected_endpoints=("/api/v1/checkout",),
+            ),
+            FaultDefinition(
+                id="F009",
+                name="Inventory API Latency",
+                description=(
+                    "Injects non-blocking async delay into Demo Shop inventory stock "
+                    "lookups (/api/v1/inventory)."
+                ),
+                param_type="latency",
+                default_config={"latency_seconds": min(1.5, max_latency)},
+                severity="MEDIUM",
+                affected_component="product-api",
+                affected_endpoints=("/api/v1/inventory",),
+            ),
+            FaultDefinition(
+                id="F010",
+                name="Controlled Traffic Spike",
+                description=(
+                    "Generates bounded internal catalog/inventory load against Demo Shop "
+                    "endpoints at a controlled RPS rate."
+                ),
+                param_type="rps",
+                default_config={"target_rps": 4.0},
+                severity="MEDIUM",
+                affected_component="platform",
+                affected_endpoints=("/api/v1/products", "/api/v1/inventory"),
+            ),
+            FaultDefinition(
+                id="F011",
+                name="Service Unhealthy Probe",
+                description=(
+                    "Marks /api/v1/health unavailable (HTTP 503) while /api/v1/health/live "
+                    "stays responsive."
+                ),
+                param_type="none",
+                default_config={},
+                severity="CRITICAL",
+                affected_component="platform",
+                affected_endpoints=("/api/v1/health",),
             ),
         )
 
@@ -203,6 +289,22 @@ class FaultEngine:
                     "default": definition.default_config["error_rate"],
                 }
             }
+        if definition.param_type == "hold_seconds":
+            return {
+                "hold_seconds": {
+                    "min": 0.2,
+                    "max": self._settings.FAULT_MAX_LATENCY_SECONDS,
+                    "default": definition.default_config["hold_seconds"],
+                }
+            }
+        if definition.param_type == "rps":
+            return {
+                "target_rps": {
+                    "min": 1.0,
+                    "max": 8.0,
+                    "default": definition.default_config["target_rps"],
+                }
+            }
         return {}
 
     def _serialize_fault(self, state: FaultRuntimeState) -> dict[str, Any]:
@@ -210,6 +312,9 @@ class FaultEngine:
             "id": state.definition.id,
             "name": state.definition.name,
             "description": state.definition.description,
+            "severity": state.definition.severity,
+            "affected_component": state.definition.affected_component,
+            "affected_endpoints": list(state.definition.affected_endpoints),
             "enabled": state.enabled,
             "config": dict(state.config),
             "default_config": dict(state.definition.default_config),
@@ -283,6 +388,39 @@ class FaultEngine:
             if rate < 0.1 or rate > 1.0:
                 raise FaultConfigValidationError("error_rate must be between 0.1 and 1.0.")
             return {"error_rate": round(rate, 3)}, resolved_duration
+
+        if definition.param_type == "hold_seconds":
+            unknown_keys = set(raw_cfg.keys()) - {"hold_seconds"}
+            if unknown_keys:
+                raise FaultConfigValidationError(
+                    f"Unsupported parameter(s) for {definition.id}: "
+                    + ", ".join(sorted(unknown_keys))
+                )
+            val = raw_cfg.get("hold_seconds", definition.default_config["hold_seconds"])
+            if isinstance(val, bool) or not isinstance(val, (int, float)):
+                raise FaultConfigValidationError("hold_seconds must be a number.")
+            hold = float(val)
+            if hold < 0.2 or hold > self._settings.FAULT_MAX_LATENCY_SECONDS:
+                raise FaultConfigValidationError(
+                    f"hold_seconds must be between 0.2 and "
+                    f"{self._settings.FAULT_MAX_LATENCY_SECONDS}."
+                )
+            return {"hold_seconds": round(hold, 3)}, resolved_duration
+
+        if definition.param_type == "rps":
+            unknown_keys = set(raw_cfg.keys()) - {"target_rps"}
+            if unknown_keys:
+                raise FaultConfigValidationError(
+                    f"Unsupported parameter(s) for {definition.id}: "
+                    + ", ".join(sorted(unknown_keys))
+                )
+            val = raw_cfg.get("target_rps", definition.default_config["target_rps"])
+            if isinstance(val, bool) or not isinstance(val, (int, float)):
+                raise FaultConfigValidationError("target_rps must be a number.")
+            rps = float(val)
+            if rps < 1.0 or rps > 8.0:
+                raise FaultConfigValidationError("target_rps must be between 1.0 and 8.0.")
+            return {"target_rps": round(rps, 2)}, resolved_duration
 
         raise FaultConfigValidationError("Unsupported fault parameter configuration.")
 

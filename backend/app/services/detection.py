@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
+import math
 from typing import Any, Callable
 
 from sqlalchemy import select
@@ -550,7 +551,125 @@ RULE_REGISTRY: tuple[DetectionRule, ...] = (
         sustain_seconds_fn=lambda s: s.DETECTION_SUSTAIN_SECONDS,
         evaluate_fn=_eval_d006,
     ),
+    DetectionRule(
+        id="D007",
+        name="Database Connection Pool Pressure",
+        severity=IncidentSeverity.HIGH,
+        sustain_seconds_fn=lambda s: s.DETECTION_SUSTAIN_SECONDS,
+        evaluate_fn=lambda session, settings, now: _eval_d007(session, settings, now),
+    ),
 )
+
+
+def _eval_d007(
+    session: Session, settings: Settings, now: datetime
+) -> list[RuleEvaluation]:
+    sustain = settings.DETECTION_SUSTAIN_SECONDS
+    lookback = max(sustain, settings.RECOVERY_CONFIRM_SECONDS)
+    threshold = settings.DETECTION_DB_POOL_UTILIZATION_THRESHOLD
+    rows = _fetch_series(
+        session,
+        metric_name="db_pool_utilization_ratio",
+        window_start=now - timedelta(seconds=lookback),
+        now=now,
+    )
+    evaluated = [
+        EvaluatedSample(
+            collected_at=r.collected_at,
+            state=(
+                SampleState.UNKNOWN
+                if r.value is None
+                else (
+                    SampleState.VIOLATING
+                    if r.value >= threshold
+                    else SampleState.CLEAR
+                )
+            ),
+            value=r.value,
+        )
+        for r in rows
+    ]
+    return [
+        _build_evaluation(
+            rule_id="D007",
+            rule_name="Database Connection Pool Pressure",
+            severity=IncidentSeverity.HIGH,
+            affected_service="demo-shop",
+            affected_component="database",
+            title="High Demo Shop DB connection pool pressure",
+            description=(
+                f"Demo Shop SQLAlchemy connection pool utilization exceeded {threshold:.0%}."
+            ),
+            metric_name="db_pool_utilization_ratio",
+            threshold=threshold,
+            sustain_seconds=sustain,
+            settings=settings,
+            all_evaluated=evaluated,
+            now=now,
+        )
+    ]
+
+
+def compute_anomaly_stats(
+    session: Session,
+    *,
+    metric_name: str,
+    affected_service: str,
+    now: datetime,
+    observed_value: float | None,
+    threshold: float,
+) -> dict[str, Any]:
+    """Compute statistical baseline, Z-score, and normalized isolation distance over stored samples."""
+    lookup_name = (
+        "db_query_latency_p95_seconds"
+        if " / " in metric_name
+        else metric_name
+    )
+    label_filter = (
+        {"service": affected_service}
+        if affected_service in ("product-api", "payment-api")
+        and lookup_name.startswith("http_")
+        else None
+    )
+    baseline_rows = _fetch_series(
+        session,
+        metric_name=lookup_name,
+        window_start=now - timedelta(minutes=20),
+        now=now - timedelta(seconds=20),
+        label_filter=label_filter,
+    )
+    vals = [float(r.value) for r in baseline_rows if r.value is not None]
+    if not vals:
+        baseline_mean = None
+        baseline_std = None
+        z_score = None
+    else:
+        baseline_mean = sum(vals) / len(vals)
+        variance = sum((v - baseline_mean) ** 2 for v in vals) / len(vals)
+        baseline_std = math.sqrt(variance)
+        z_score = (
+            (observed_value - baseline_mean) / max(baseline_std, 1e-4)
+            if observed_value is not None
+            else None
+        )
+
+    # Normalized multi-feature statistical deviation score (0.0 - 1.0)
+    ratio_signal = (
+        abs(observed_value) / max(abs(threshold), 1e-4)
+        if observed_value is not None
+        else 0.0
+    )
+    z_signal = min(1.0, abs(z_score) / 6.0) if z_score is not None else 0.0
+    combined = min(1.0, round(0.55 * min(1.0, ratio_signal / 2.0) + 0.45 * z_signal, 4))
+
+    return {
+        "detection_method": "threshold + statistical_zscore",
+        "baseline_samples": len(vals),
+        "baseline_mean": round(baseline_mean, 4) if baseline_mean is not None else None,
+        "baseline_std": round(baseline_std, 4) if baseline_std is not None else None,
+        "z_score": round(z_score, 2) if z_score is not None else None,
+        "anomaly_score": combined,
+    }
 
 
 def evaluate_all_rules(

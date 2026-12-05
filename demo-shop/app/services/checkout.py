@@ -7,7 +7,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models.catalog import Inventory, Product
@@ -168,3 +168,25 @@ def get_order_by_id(session: Session, order_id: int) -> Order | None:
         .options(selectinload(Order.items), selectinload(Order.payment))
         .where(Order.id == order_id)
     )
+
+
+def list_recent_orders(
+    session: Session, *, limit: int = 20, offset: int = 0
+) -> tuple[list[Order], int, dict[int, Product]]:
+    """Return paginated recent orders (newest first) with product metadata."""
+    total = int(session.scalar(select(func.count(Order.id))) or 0)
+    orders = list(
+        session.scalars(
+            select(Order)
+            .options(selectinload(Order.items), selectinload(Order.payment))
+            .order_by(Order.id.desc())
+            .offset(offset)
+            .limit(limit)
+        ).all()
+    )
+    product_ids = {item.product_id for order in orders for item in order.items}
+    products_map: dict[int, Product] = {}
+    if product_ids:
+        products = session.scalars(select(Product).where(Product.id.in_(product_ids))).all()
+        products_map = {p.id: p for p in products}
+    return orders, total, products_map

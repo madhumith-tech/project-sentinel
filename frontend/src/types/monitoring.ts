@@ -141,3 +141,20 @@ export interface IncidentEvidenceResponse {
   incident_id: number;
   items: IncidentEvidenceItem[];
 }
+
+export interface IncidentJourneyStage {
+  stage_number: number;
+  key: string;
+  title: string;
+  status: "PENDING" | "RUNNING" | "COMPLETED" | "FAILED" | "SKIPPED";
+  timestamp: string | null;
+  summary: string;
+  details: Record<string, unknown>;
+}
+
+export interface IncidentJourneyResponse {
+  incident_id: number;
+  incident_status: string;
+  current_stage: string;
+  stages: IncidentJourneyStage[];
+}

@@ -69,6 +69,7 @@ def run_db_operation(
         raise DatabaseUnavailableError("Database is unavailable.")
 
     f001_cfg = fault_engine.get_active_config("F001")
+    f007_cfg = fault_engine.get_active_config("F007")
     started = time.perf_counter()
     session = session_factory()
     recorded = False
@@ -80,6 +81,10 @@ def run_db_operation(
 
         result = fn(session)
         session.commit()
+
+        if f007_cfg is not None:
+            hold_seconds = min(float(f007_cfg.get("hold_seconds", 1.2)), 5.0)
+            time.sleep(hold_seconds)
 
         elapsed_s = time.perf_counter() - started
         telemetry.record_db_duration(operation, elapsed_s)

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Query, Request, Response, status
 from prometheus_client import CONTENT_TYPE_LATEST
 
 from app.core.telemetry import DemoShopTelemetry
-from app.schemas.telemetry import DiagnosticEventsResponse
+from app.schemas.telemetry import DiagnosticEventsResponse, LiveTelemetryResponse
 
 router = APIRouter(tags=["Telemetry"])
 
@@ -36,3 +36,18 @@ def diagnostics_events(
     telemetry: DemoShopTelemetry = request.app.state.telemetry
     events = telemetry.get_events(limit=limit)
     return DiagnosticEventsResponse(events=events, total=len(events))
+
+
+@router.get(
+    "/api/v1/telemetry/live",
+    response_model=LiveTelemetryResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Real-time rolling HTTP, database pool, and host telemetry",
+)
+def live_telemetry(
+    request: Request,
+    window_seconds: int = Query(default=60, ge=10, le=300),
+) -> LiveTelemetryResponse:
+    """Return real-time rolling telemetry for Demo Shop and host container."""
+    telemetry: DemoShopTelemetry = request.app.state.telemetry
+    return LiveTelemetryResponse(**telemetry.get_live_telemetry(window_seconds=window_seconds))

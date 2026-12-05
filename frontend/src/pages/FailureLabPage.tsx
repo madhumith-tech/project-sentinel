@@ -1,12 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   activateFault,
   deactivateFault,
   fetchActiveFaults,
   fetchFaults,
+  fetchLiveTelemetry,
   resetAllFaults,
 } from "../services/demoShopApi";
-import type { FaultAuditEntry, FaultState } from "../types/demoShop";
+import type {
+  FaultAuditEntry,
+  FaultState,
+  LiveTelemetryResponse,
+} from "../types/demoShop";
 
 interface PendingConfirmation {
   fault: FaultState;
@@ -42,7 +47,9 @@ export function FailureLabPage() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isMutating, setIsMutating] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [liveTelemetry, setLiveTelemetry] = useState<LiveTelemetryResponse | null>(null);
   const [, setTick] = useState<number>(0);
+  const needsFullReloadRef = useRef<boolean>(false);
 
   const loadAllFaults = useCallback(async () => {
     try {
@@ -88,14 +95,28 @@ export function FailureLabPage() {
   }, []);
 
   useEffect(() => {
+    needsFullReloadRef.current = faults.length === 0 || errorMessage !== null;
+  }, [faults.length, errorMessage]);
+
+  useEffect(() => {
     void loadAllFaults();
   }, [loadAllFaults]);
 
-  // Poll active faults every 3 seconds so automatic expiry updates the UI.
+  // Poll active faults every 3 seconds; if initial catalog failed, reload full registry on recovery.
   useEffect(() => {
     const pollId = window.setInterval(async () => {
+      if (needsFullReloadRef.current) {
+        await loadAllFaults();
+        return;
+      }
       try {
-        const activeData = await fetchActiveFaults();
+        const [activeData, telRes] = await Promise.all([
+          fetchActiveFaults(),
+          fetchLiveTelemetry(60).catch(() => null),
+        ]);
+        if (telRes && typeof telRes.p95_latency_ms === "number") {
+          setLiveTelemetry(telRes);
+        }
         const parsedServer = Date.parse(activeData.server_time);
         if (!Number.isNaN(parsedServer)) {
           setServerOffsetMs(parsedServer - Date.now());
@@ -128,7 +149,7 @@ export function FailureLabPage() {
     }, 3000);
 
     return () => window.clearInterval(pollId);
-  }, []);
+  }, [loadAllFaults]);
 
   // Tick every second to keep live expiry countdowns accurate.
   useEffect(() => {
@@ -197,10 +218,39 @@ export function FailureLabPage() {
       <div className="test-env-banner" role="note">
         <strong>TEST ENVIRONMENT — CONTROLLED FAILURE INJECTION</strong>
         <span>
-          Environment: <code>{environment}</code> · Fault state is temporary, bounded,
-          and isolated to Demo Shop.
+          CONTROLLED TEST ENVIRONMENT – Fault injection affects Demo Shop only. Environment:{" "}
+          <code>{environment}</code> · Bounded parameters, automatic expiry, and zero impact on production systems.
         </span>
       </div>
+
+      {liveTelemetry && typeof liveTelemetry.p95_latency_ms === "number" && (
+        <div className="header-meta">
+          <span className="meta-pill">
+            RPS: <strong>{liveTelemetry.throughput_rps.toFixed(2)}</strong>
+          </span>
+          <span className="meta-pill">
+            p95 Latency: <strong>{liveTelemetry.p95_latency_ms.toFixed(0)} ms</strong>
+          </span>
+          <span className="meta-pill">
+            5xx Error Rate: <strong>{(liveTelemetry.error_5xx_rate * 100).toFixed(1)}%</strong>
+          </span>
+          <span className="meta-pill">
+            DB Avg Latency: <strong>{liveTelemetry.db_avg_latency_ms.toFixed(1)} ms</strong>
+          </span>
+          <span className="meta-pill">
+            Host CPU / Mem:{" "}
+            <strong>
+              {liveTelemetry.host.cpu_percent !== null
+                ? `${liveTelemetry.host.cpu_percent.toFixed(1)}%`
+                : "N/A"}{" "}
+              /{" "}
+              {liveTelemetry.host.memory_percent !== null
+                ? `${liveTelemetry.host.memory_percent.toFixed(1)}%`
+                : "N/A"}
+            </strong>
+          </span>
+        </div>
+      )}
 
       {!faultInjectionEnabled && (
         <div className="alert-banner" role="alert">
@@ -321,6 +371,20 @@ export function FailureLabPage() {
                       {fault.enabled ? "Active" : "Inactive"}
                     </span>
                   </div>
+                  {(fault.severity || fault.affected_component) && (
+                    <div className="header-meta">
+                      {fault.severity && (
+                        <span className="meta-pill">
+                          Severity: <strong>{fault.severity}</strong>
+                        </span>
+                      )}
+                      {fault.affected_component && (
+                        <span className="meta-pill">
+                          Target: <strong>{fault.affected_component}</strong>
+                        </span>
+                      )}
+                    </div>
+                  )}
                   <p className="product-desc">{fault.description}</p>
 
                   {paramEntries.map(([paramKey, bounds]) => (

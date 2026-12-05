@@ -7,7 +7,7 @@ import contextlib
 import hmac
 import logging
 from datetime import timedelta
-from typing import Any, Callable
+from typing import Any, Awaitable, Callable
 
 import httpx
 from sqlalchemy import desc, exists, func, select
@@ -25,6 +25,7 @@ from app.models.recovery import (
     RecoveryExecutionStatus,
     RecoveryPlan,
     RecoveryPlanStatus,
+    RecoveryRisk,
     RecoveryVerificationStatus,
 )
 from app.services.clock import Clock, SystemClock
@@ -35,8 +36,10 @@ from app.services.recovery_executor_client import (
     RecoveryExecutorClient,
 )
 from app.services.recovery_planner import (
+    ALLOWLISTED_FAULT_IDS,
     ALLOWLISTED_TARGETS,
     EXECUTOR_ACTION_VALUES,
+    REMEDIABLE_ACTION_VALUES,
     STOPPED_CONTAINER_STATES,
     plan_deterministic_recovery,
 )
@@ -123,6 +126,8 @@ class RecoveryService:
         executor_client: RecoveryExecutorClient | None = None,
         executor_http_client: httpx.AsyncClient | None = None,
         on_execution_succeeded: Callable[[int], Any] | None = None,
+        active_faults_fetcher: Callable[[], Awaitable[list[dict[str, Any]]]] | None = None,
+        fault_deactivator: Callable[[str], Awaitable[dict[str, Any]]] | None = None,
     ) -> None:
         self._settings = settings
         self._session_factory = session_factory
@@ -135,10 +140,120 @@ class RecoveryService:
             )
         )
         self._on_execution_succeeded = on_execution_succeeded
+        self._active_faults_fetcher = active_faults_fetcher
+        self._fault_deactivator = fault_deactivator
         self._queue: asyncio.Queue[int] = asyncio.Queue()
         self._worker_task: asyncio.Task[None] | None = None
+        self._auto_task: asyncio.Task[None] | None = None
         self._running = False
         self._exec_lock = asyncio.Lock()
+
+    async def _fetch_active_faults(self) -> list[dict[str, Any]]:
+        if self._active_faults_fetcher is not None:
+            return await self._active_faults_fetcher()
+        url = f"{self._settings.DEMO_SHOP_BASE_URL}/api/v1/faults/active"
+        try:
+            async with httpx.AsyncClient(trust_env=False) as client:
+                resp = await client.get(url, timeout=1.5)
+                if resp.status_code != 200:
+                    return []
+                body = resp.json()
+                faults = body.get("active_faults", []) if isinstance(body, dict) else []
+                return [f for f in faults if isinstance(f, dict)]
+        except Exception:
+            return []
+
+    async def _deactivate_fault(self, fault_id: str) -> dict[str, Any]:
+        if fault_id not in ALLOWLISTED_FAULT_IDS:
+            raise RecoveryConflictError(f"Fault '{fault_id}' is not allowlisted for deactivation.")
+        if self._fault_deactivator is not None:
+            return await self._fault_deactivator(fault_id)
+        url = f"{self._settings.DEMO_SHOP_BASE_URL}/api/v1/faults/{fault_id}/deactivate"
+        async with httpx.AsyncClient(trust_env=False) as client:
+            resp = await client.post(url, timeout=5.0)
+            if resp.status_code != 200:
+                raise RecoveryError(
+                    f"Demo Shop fault deactivation returned HTTP {resp.status_code}.",
+                    status_code=502,
+                )
+            return resp.json()
+
+    def set_autonomous_mode(
+        self,
+        *,
+        enabled: bool,
+        actor: str,
+        token_header: str | None,
+    ) -> bool:
+        """Toggle controlled autonomous remediation mode (LOW-risk DEACTIVATE_FAULT only)."""
+        verify_operator_token(self._settings, token_header)
+        self._settings.AUTONOMOUS_RECOVERY_ENABLED = bool(enabled)
+        logger.warning(
+            "Autonomous recovery mode set to %s by operator '%s'",
+            self._settings.AUTONOMOUS_RECOVERY_ENABLED,
+            actor,
+        )
+        return self._settings.AUTONOMOUS_RECOVERY_ENABLED
+
+    async def process_autonomous_remediations(self) -> int:
+        """When AUTONOMOUS_RECOVERY_ENABLED=true, plan & execute LOW-risk DEACTIVATE_FAULT only."""
+        if not self._settings.AUTONOMOUS_RECOVERY_ENABLED:
+            return 0
+        if not is_recovery_enabled(self._settings):
+            return 0
+
+        with self._session_factory() as session:
+            open_incidents = list(
+                session.scalars(
+                    select(Incident)
+                    .where(
+                        Incident.status != IncidentStatus.RESOLVED.value,
+                        exists(
+                            select(Investigation.id).where(
+                                Investigation.incident_id == Incident.id,
+                                Investigation.status == InvestigationStatus.COMPLETED.value,
+                            )
+                        ),
+                        ~exists(
+                            select(RecoveryPlan.id).where(
+                                RecoveryPlan.incident_id == Incident.id
+                            )
+                        ),
+                    )
+                    .order_by(Incident.started_at.asc())
+                ).all()
+            )
+            candidate_ids = [inc.id for inc in open_incidents]
+
+        handled = 0
+        for inc_id in candidate_ids:
+            try:
+                plan = await self.generate_plan(inc_id)
+                if (
+                    plan.status == RecoveryPlanStatus.VALIDATED.value
+                    and plan.action == RecoveryAction.DEACTIVATE_FAULT.value
+                    and plan.risk == RecoveryRisk.LOW.value
+                ):
+                    token = self._settings.RECOVERY_OPERATOR_TOKEN
+                    approved = self.approve_plan(
+                        plan.id,
+                        actor="autonomous-policy",
+                        reason="Controlled autonomous remediation for LOW-risk active fault.",
+                        token_header=token,
+                    )
+                    await self.enqueue_execution(
+                        approved.id,
+                        actor="autonomous-policy",
+                        token_header=token,
+                    )
+                    handled += 1
+            except Exception as exc:
+                logger.warning(
+                    "Autonomous remediation skipped for incident #%d: %s",
+                    inc_id,
+                    type(exc).__name__,
+                )
+        return handled
 
     @property
     def executor_client(self) -> RecoveryExecutorClient:
@@ -213,17 +328,31 @@ class RecoveryService:
                 finally:
                     self._queue.task_done()
 
+        async def _auto_loop() -> None:
+            while self._running:
+                await asyncio.sleep(5.0)
+                if self._settings.AUTONOMOUS_RECOVERY_ENABLED:
+                    try:
+                        await self.process_autonomous_remediations()
+                    except Exception as exc:
+                        logger.warning("Autonomous recovery loop error: %s", type(exc).__name__)
+
         self._worker_task = asyncio.create_task(
             _worker_loop(), name="recovery-executor-worker"
+        )
+        self._auto_task = asyncio.create_task(
+            _auto_loop(), name="recovery-autonomous-scanner"
         )
 
     async def stop(self) -> None:
         self._running = False
-        if self._worker_task is not None:
-            self._worker_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._worker_task
-            self._worker_task = None
+        for task in (self._worker_task, self._auto_task):
+            if task is not None:
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
+        self._worker_task = None
+        self._auto_task = None
 
     async def generate_plan(self, incident_id: int) -> RecoveryPlan:
         """Create a deterministic, policy-checked recovery plan for an unresolved incident."""
@@ -278,13 +407,18 @@ class RecoveryService:
                 exc.code,
             )
 
+        active_faults = await self._fetch_active_faults()
         decision = plan_deterministic_recovery(
             settings=self._settings,
             incident=incident,
             investigation=investigation,
             active_incidents=active_incidents,
             container_state=container_state,
+            active_faults=active_faults,
         )
+        policy_payload = decision.policy_result.model_dump(mode="json")
+        if decision.fault_id is not None:
+            policy_payload["remediation_params"] = {"fault_id": decision.fault_id}
 
         with self._session_factory() as session:
             plan = RecoveryPlan(
@@ -295,7 +429,7 @@ class RecoveryService:
                 risk=decision.risk.value,
                 status=decision.plan_status.value,
                 reason=decision.reason,
-                policy_result=decision.policy_result.model_dump(mode="json"),
+                policy_result=policy_payload,
                 created_at=now,
             )
             session.add(plan)
@@ -498,7 +632,7 @@ class RecoveryService:
                 raise RecoveryNotFoundError(f"Recovery plan {plan_id} not found.")
             if (
                 plan.status != RecoveryPlanStatus.VALIDATED.value
-                or plan.action not in EXECUTOR_ACTION_VALUES
+                or plan.action not in REMEDIABLE_ACTION_VALUES
                 or plan.target not in ALLOWLISTED_TARGETS
             ):
                 raise RecoveryConflictError(
@@ -659,7 +793,7 @@ class RecoveryService:
                     plan is None
                     or plan.status != RecoveryPlanStatus.VALIDATED.value
                     or plan.target not in ALLOWLISTED_TARGETS
-                    or plan.action not in EXECUTOR_ACTION_VALUES
+                    or plan.action not in REMEDIABLE_ACTION_VALUES
                 ):
                     abort_code = "POLICY_INVALID"
                     abort_msg = "Plan policy validation or allowlist no longer holds."
@@ -690,6 +824,98 @@ class RecoveryService:
 
                 action = exec_row.action
                 target = exec_row.target
+                remediation_params = (plan.policy_result or {}).get("remediation_params") or {}
+                fault_id = (
+                    str(remediation_params.get("fault_id"))
+                    if isinstance(remediation_params, dict) and remediation_params.get("fault_id")
+                    else None
+                )
+
+            if action == RecoveryAction.DEACTIVATE_FAULT.value:
+                if not fault_id or fault_id not in ALLOWLISTED_FAULT_IDS:
+                    self._finalize_failure(
+                        execution_id,
+                        error_code="INVALID_FAULT_TARGET",
+                        error_message=f"Fault ID '{fault_id}' is missing or outside allowlist.",
+                        after_state=None,
+                    )
+                    return
+                try:
+                    live_state = await self._executor_client.get_container_state(target)
+                except ExecutorError:
+                    live_state = ContainerState(target=target, exists=True, status="running")
+                before_payload = {
+                    **live_state.to_dict(),
+                    "fault_id": fault_id,
+                    "fault_enabled": True,
+                }
+                try:
+                    deact_res = await self._deactivate_fault(fault_id)
+                except RecoveryError as exc:
+                    self._finalize_failure(
+                        execution_id,
+                        error_code=f"HTTP_{exc.status_code}",
+                        error_message=exc.message,
+                        after_state=None,
+                    )
+                    return
+                except Exception as exc:
+                    self._finalize_failure(
+                        execution_id,
+                        error_code="FAULT_DEACTIVATE_ERROR",
+                        error_message=f"Fault deactivation error ({type(exc).__name__}).",
+                        after_state=None,
+                    )
+                    return
+                after_payload = {
+                    **live_state.to_dict(),
+                    "fault_id": fault_id,
+                    "fault_enabled": bool(((deact_res or {}).get("fault") or {}).get("enabled", False)),
+                }
+                done_at = self._clock.now()
+                with self._session_factory() as session:
+                    exec_row = session.scalar(
+                        select(RecoveryExecution).where(RecoveryExecution.id == execution_id)
+                    )
+                    if exec_row is None:
+                        return
+                    exec_row.before_state = before_payload
+                    exec_row.after_state = after_payload
+                    exec_row.completed_at = done_at
+                    exec_row.verification_status = RecoveryVerificationStatus.NOT_VERIFIED.value
+                    exec_row.status = RecoveryExecutionStatus.SUCCEEDED.value
+                    exec_row.error_code = None
+                    exec_row.error_message = None
+                    _append_incident_event(
+                        session,
+                        incident_id=exec_row.incident_id,
+                        event_type=IncidentEventType.RECOVERY_SUCCEEDED,
+                        message=(
+                            f"Recovery execution #{exec_row.id} deactivated fault {fault_id} on {target}; "
+                            "awaiting post-recovery verification."
+                        ),
+                        details={
+                            "execution_id": exec_row.id,
+                            "plan_id": exec_row.plan_id,
+                            "action": action,
+                            "target": target,
+                            "fault_id": fault_id,
+                            "verification_status": exec_row.verification_status,
+                            "after_state": after_payload,
+                        },
+                        occurred_at=done_at,
+                    )
+                    session.commit()
+                if self._on_execution_succeeded is not None:
+                    try:
+                        self._on_execution_succeeded(execution_id)
+                    except Exception as exc:
+                        logger.warning(
+                            "Failed to enqueue verification for execution #%d: %s",
+                            execution_id,
+                            type(exc).__name__,
+                        )
+                return
 
             # Re-check live container state right before sending Docker action
             try:
@@ -854,6 +1080,12 @@ def _validate_prestate_or_raise(
             raise RecoveryConflictError(
                 f"Container '{target}' state changed to '{state.status}'; "
                 "START_SERVICE requires a stopped container."
+            )
+    elif action == RecoveryAction.DEACTIVATE_FAULT.value:
+        if state.status != "running":
+            raise RecoveryConflictError(
+                f"Container '{target}' state changed to '{state.status}'; "
+                "DEACTIVATE_FAULT requires a running container."
             )
 
 

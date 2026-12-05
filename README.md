@@ -20,10 +20,10 @@ Automated monitoring often stops at alerting, leaving engineers with noisy dashb
 | Service | Container | Purpose & Isolation Boundary |
 | :--- | :--- | :--- |
 | **PostgreSQL 16** | `sentinel-postgres` | Hosts isolated `sentinel` and `demo_shop` databases (`demo_shop_app` role isolated). |
-| **Sentinel Backend** | `sentinel-backend` | Single-worker FastAPI service (`:8000`) running `MetricCollector`, rule detector (`D001`–`D006`), `InvestigationWorker`, `RecoveryService`, `VerificationWorker`, and `IntelligenceWorker`. **No Docker socket.** |
-| **Demo Shop** | `sentinel-demo-shop` | Independent FastAPI e-commerce app (`:8001`) with `product-api`, `payment-api`, PostgreSQL inventory locking, Prometheus `/metrics`, `/api/v1/health`, and Fault Lab (`F001`–`F006`). |
+| **Sentinel Backend** | `sentinel-backend` | Single-worker FastAPI service (`:8000`) running `MetricCollector`, rule + Z-score anomaly detector (`D001`–`D007`), `InvestigationWorker` (Adaption/Gemini/Local fallback), `RecoveryService` (`DEACTIVATE_FAULT`, Mode 1 Approval & Mode 2 LOW-risk Autonomous), `VerificationWorker`, and `IntelligenceWorker`. **No Docker socket.** |
+| **Demo Shop** | `sentinel-demo-shop` | Independent FastAPI e-commerce app (`:8001`) with `product-api`, `payment-api`, inventory/order history APIs, PostgreSQL inventory locking, `/api/v1/telemetry/live` (`/proc` CPU/mem + DB pool + p95/p99), Prometheus `/metrics`, and Fault Lab (`F001`–`F011`). |
 | **Recovery Executor** | `sentinel-recovery-executor` | Internal-only Docker executor (`:8090`, **no published host port**). Requires `X-Executor-Secret`; allows only `RESTART_SERVICE` and `START_SERVICE` on allowlisted `demo-shop`. |
-| **Operations Frontend** | `sentinel-frontend` | React 19 + TypeScript + Vite console (`:5173`) with Overview (`/`), Metrics (`/metrics`), Incidents (`/incidents`), Intelligence (`/intelligence`), Storefront (`/shop`), and Failure Lab (`/failure-lab`). |
+| **Operations Frontend** | `sentinel-frontend` | React 19 + TypeScript + Vite console (`:5173`) with Overview (`/`), Metrics (`/metrics`), Incidents (`/incidents` + 11-stage Live Incident Journey), Intelligence (`/intelligence`), Storefront (`/shop`), Failure Lab (`/failure-lab`), and Run Full Demo (`/demo`). |
 | **Traffic Generator** *(opt.)* | `sentinel-traffic-generator` | Profile `traffic` bounded synthetic HTTP load generator against `demo-shop`. |
 
 > **Single-Worker Requirement:** Both `backend` and `demo-shop` MUST run with `--workers 1`. Sentinel keeps its sliding metric rate window in memory; Demo Shop keeps fault state and ring-buffered diagnostic events in memory.

@@ -2,6 +2,7 @@ import { getApiBaseUrl } from "./healthApi";
 import type {
   IncidentDetail,
   IncidentEvidenceResponse,
+  IncidentJourneyResponse,
   IncidentListResponse,
   IncidentTimelineResponse,
   MetricHistoryResponse,
@@ -134,6 +135,14 @@ export async function fetchIncidentEvidence(
 ): Promise<IncidentEvidenceResponse> {
   return fetchJson<IncidentEvidenceResponse>(
     `${getApiBaseUrl()}/api/v1/incidents/${incidentId}/evidence`,
+  );
+}
+
+export async function fetchIncidentJourney(
+  incidentId: number,
+): Promise<IncidentJourneyResponse> {
+  return fetchJson<IncidentJourneyResponse>(
+    `${getApiBaseUrl()}/api/v1/incidents/${incidentId}/journey`,
   );
 }
 

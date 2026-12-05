@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from app.core.config import Settings
 from app.models.incident import Incident, IncidentStatus
@@ -12,9 +13,13 @@ from app.schemas.recovery import RecoveryPolicyCheckOut, RecoveryPolicyResult
 from app.services.recovery_executor_client import ContainerState
 
 ALLOWLISTED_TARGETS = frozenset({"demo-shop"})
+ALLOWLISTED_FAULT_IDS = frozenset(f"F{i:03d}" for i in range(1, 12))
 EXECUTOR_ACTION_VALUES = frozenset(
     {RecoveryAction.RESTART_SERVICE.value, RecoveryAction.START_SERVICE.value}
 )
+REMEDIABLE_ACTION_VALUES = EXECUTOR_ACTION_VALUES | {
+    RecoveryAction.DEACTIVATE_FAULT.value
+}
 FORBIDDEN_TARGETS = frozenset(
     {
         "postgres",
@@ -42,6 +47,7 @@ class PlannedRecoveryDecision:
     reason: str
     plan_status: RecoveryPlanStatus
     policy_result: RecoveryPolicyResult
+    fault_id: str | None = None
 
 
 def _evaluate_policy(
@@ -95,7 +101,7 @@ def _evaluate_policy(
         )
     )
 
-    action_ok = action.value in EXECUTOR_ACTION_VALUES
+    action_ok = action.value in REMEDIABLE_ACTION_VALUES
     checks.append(
         RecoveryPolicyCheckOut(
             name="safe_action_selected",
@@ -124,7 +130,15 @@ def _evaluate_policy(
     )
 
     state_ok = False
-    if container_state is None or not container_state.exists:
+    if action == RecoveryAction.DEACTIVATE_FAULT:
+        if container_state is not None and not container_state.exists:
+            state_detail = "Demo Shop container does not exist."
+        elif container_state is not None and container_state.status != "running":
+            state_detail = f"Container status is '{container_state.status}'; DEACTIVATE_FAULT requires running Demo Shop."
+        else:
+            state_ok = True
+            state_detail = "Demo Shop fault control plane is targeted for safe fault deactivation."
+    elif container_state is None or not container_state.exists:
         state_detail = "Target container state is unavailable or container does not exist."
     elif action == RecoveryAction.RESTART_SERVICE:
         state_ok = container_state.status == "running"
@@ -156,7 +170,11 @@ def _evaluate_policy(
         RecoveryPolicyCheckOut(
             name="human_approval_required",
             passed=True,
-            detail="Explicit operator token approval is mandatory before execution.",
+            detail=(
+                "LOW-risk fault deactivation can run in human-approved or controlled autonomous mode."
+                if action == RecoveryAction.DEACTIVATE_FAULT
+                else "Explicit operator token approval is mandatory before execution."
+            ),
         )
     )
 
@@ -172,6 +190,38 @@ def _evaluate_policy(
     )
 
 
+def _match_active_fault_for_incident(
+    incident: Incident,
+    active_faults: list[dict[str, Any]] | None,
+) -> dict[str, Any] | None:
+    """Match an active Demo Shop fault ID that explains the incident without guessing."""
+    if not active_faults:
+        return None
+
+    active_by_id = {
+        str(f.get("id")): f
+        for f in active_faults
+        if isinstance(f, dict) and str(f.get("id")) in ALLOWLISTED_FAULT_IDS and f.get("enabled")
+    }
+    if not active_by_id:
+        return None
+
+    candidate_order: list[str] = []
+    if incident.affected_component == "database" or incident.rule_id in ("D004", "D005", "D007"):
+        candidate_order = ["F001", "F006", "F007", "F011"]
+    elif incident.affected_service == "product-api":
+        candidate_order = ["F002", "F004", "F009", "F010", "F001", "F006", "F007"]
+    elif incident.affected_service == "payment-api":
+        candidate_order = ["F003", "F005", "F008", "F001", "F006", "F007"]
+    else:
+        candidate_order = ["F011", "F006", "F001", "F007", "F010"]
+
+    for fid in candidate_order:
+        if fid in active_by_id:
+            return active_by_id[fid]
+    return None
+
+
 def plan_deterministic_recovery(
     *,
     settings: Settings,
@@ -179,24 +229,37 @@ def plan_deterministic_recovery(
     investigation: Investigation,
     active_incidents: list[Incident],
     container_state: ContainerState | None,
+    active_faults: list[dict[str, Any]] | None = None,
 ) -> PlannedRecoveryDecision:
     """Select an allowlisted action strictly from incident rule, component, and container state."""
     action = RecoveryAction.NO_SAFE_ACTION
     target: str | None = None
     risk = RecoveryRisk.HIGH
+    fault_id: str | None = None
     reason = "Manual investigation required: no safe automated action applies."
 
+    matched_fault = _match_active_fault_for_incident(incident, active_faults)
     has_active_db_fault = any(
         inc.id != incident.id
         and inc.status != IncidentStatus.RESOLVED.value
         and (
-            inc.rule_id in ("D004", "D005")
+            inc.rule_id in ("D004", "D005", "D007")
             or inc.affected_component == "database"
         )
         for inc in active_incidents
     )
 
-    if incident.affected_component == "database" or incident.rule_id in ("D004", "D005"):
+    if matched_fault is not None:
+        fault_id = str(matched_fault["id"])
+        action = RecoveryAction.DEACTIVATE_FAULT
+        target = "demo-shop"
+        risk = RecoveryRisk.LOW
+        reason = (
+            f"Active Demo Shop fault {fault_id} ({matched_fault.get('name', 'Fault')}) "
+            f"directly correlates with rule {incident.rule_id} on "
+            f"{incident.affected_service}/{incident.affected_component}; safely deactivating {fault_id}."
+        )
+    elif incident.affected_component == "database" or incident.rule_id in ("D004", "D005", "D007"):
         reason = (
             f"Manual investigation required: rule {incident.rule_id} affects component "
             f"'{incident.affected_component}'. Sentinel never targets databases, and restarting "
@@ -281,4 +344,5 @@ def plan_deterministic_recovery(
         reason=reason,
         plan_status=plan_status,
         policy_result=policy,
+        fault_id=fault_id,
     )

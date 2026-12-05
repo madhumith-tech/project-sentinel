@@ -244,3 +244,85 @@ def test_fault_validation_and_safety_restrictions(
     with TestClient(create_app(prod_settings, auto_seed=False)) as prod_client:
         assert prod_client.get("/api/v1/faults").json()["fault_injection_enabled"] is False
         assert prod_client.post("/api/v1/faults/F001/activate").status_code == 403
+
+
+def test_extended_faults_f007_to_f011_and_shop_endpoints(client: TestClient) -> None:
+    listing = client.get("/api/v1/faults")
+    assert listing.status_code == 200
+    fault_map = {f["id"]: f for f in listing.json()["faults"]}
+    for fid in ("F007", "F008", "F009", "F010", "F011"):
+        assert fid in fault_map
+        assert fault_map[fid]["severity"] in {"LOW", "MEDIUM", "HIGH", "CRITICAL"}
+        assert fault_map[fid]["affected_endpoints"]
+
+    # F008 payment timeout returns 504 without creating an order
+    products = client.get("/api/v1/products").json()
+    assert products["total"] >= 1
+    first_prod = products["items"][0]
+    filtered = client.get(
+        "/api/v1/products",
+        params={"q": first_prod["sku"], "category": first_prod["category"]},
+    )
+    assert filtered.status_code == 200
+    assert any(p["id"] == first_prod["id"] for p in filtered.json()["items"])
+
+    inv_resp = client.get("/api/v1/inventory")
+    assert inv_resp.status_code == 200
+    assert inv_resp.json()["total"] == products["total"]
+
+    orders_before = client.get("/api/v1/orders").json()["total"]
+    assert (
+        client.post(
+            "/api/v1/faults/F008/activate",
+            json={"config": {"latency_seconds": 0.2}, "duration_seconds": 30},
+        ).status_code
+        == 200
+    )
+    timeout_resp = client.post(
+        "/api/v1/checkout",
+        json={"items": [{"product_id": first_prod["id"], "quantity": 1}]},
+    )
+    assert timeout_resp.status_code == 504
+    assert client.post("/api/v1/faults/F008/deactivate").status_code == 200
+    assert client.get("/api/v1/orders").json()["total"] == orders_before
+
+    # F009 inventory latency + F007 connection pressure
+    assert (
+        client.post(
+            "/api/v1/faults/F009/activate",
+            json={"config": {"latency_seconds": 0.25}, "duration_seconds": 30},
+        ).status_code
+        == 200
+    )
+    assert client.get("/api/v1/inventory").status_code == 200
+    assert (
+        client.post(
+            "/api/v1/faults/F007/activate",
+            json={"config": {"hold_seconds": 0.25}, "duration_seconds": 30},
+        ).status_code
+        == 200
+    )
+    assert client.get("/api/v1/health").json()["components"]["database"]["status"] == "degraded"
+
+    # F011 marks /api/v1/health 503 while /api/v1/health/live stays 200
+    assert client.post("/api/v1/faults/F011/activate").status_code == 200
+    assert client.get("/api/v1/health").status_code == 503
+    assert client.get("/api/v1/health/live").status_code == 200
+
+    # F010 traffic spike bounds + reset clears all
+    assert (
+        client.post(
+            "/api/v1/faults/F010/activate",
+            json={"config": {"target_rps": 99.0}},
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            "/api/v1/faults/F010/activate",
+            json={"config": {"target_rps": 2.0}, "duration_seconds": 30},
+        ).status_code
+        == 200
+    )
+    assert client.post("/api/v1/faults/reset").status_code == 200
+    assert client.get("/api/v1/health").status_code == 200

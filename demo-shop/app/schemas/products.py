@@ -22,3 +22,19 @@ class ProductOut(BaseModel):
 class ProductListResponse(BaseModel):
     items: list[ProductOut]
     total: int
+    categories: list[str] = []
+
+
+class InventoryItemOut(BaseModel):
+    product_id: int
+    sku: str
+    name: str
+    category: str
+    stock_quantity: int
+    availability: Literal["in_stock", "low_stock", "out_of_stock"]
+    updated_at: str | None = None
+
+
+class InventoryListResponse(BaseModel):
+    items: list[InventoryItemOut]
+    total: int

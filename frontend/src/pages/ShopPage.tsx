@@ -1,7 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { fetchProducts, submitCheckout } from "../services/demoShopApi";
+import {
+  fetchDemoShopHealth,
+  fetchLiveTelemetry,
+  fetchOrders,
+  fetchProducts,
+  submitCheckout,
+} from "../services/demoShopApi";
 import type {
   CheckoutResponseWithTiming,
+  DemoShopStatusSnapshot,
+  LiveTelemetryResponse,
+  OrderDetailPayload,
   PaymentMethod,
   Product,
 } from "../types/demoShop";
@@ -13,6 +22,12 @@ interface CartLine {
 
 export function ShopPage() {
   const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<string[]>([]);
+  const [searchTerm, setSearchTerm] = useState<string>("");
+  const [selectedCategory, setSelectedCategory] = useState<string>("");
+  const [shopHealth, setShopHealth] = useState<DemoShopStatusSnapshot | null>(null);
+  const [telemetry, setTelemetry] = useState<LiveTelemetryResponse | null>(null);
+  const [orders, setOrders] = useState<OrderDetailPayload[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [cart, setCart] = useState<Record<number, number>>({});
@@ -22,12 +37,46 @@ export function ShopPage() {
   const [checkoutOutcome, setCheckoutOutcome] =
     useState<CheckoutResponseWithTiming | null>(null);
 
+  const loadShopStatusAndOrders = useCallback(async () => {
+    const [h, t, o] = await Promise.allSettled([
+      fetchDemoShopHealth(),
+      fetchLiveTelemetry(60),
+      fetchOrders(8, 0),
+    ]);
+    if (h.status === "fulfilled" && h.value && h.value.overallStatus) {
+      setShopHealth(h.value);
+    }
+    if (
+      t.status === "fulfilled" &&
+      t.value &&
+      typeof t.value.p95_latency_ms === "number"
+    ) {
+      setTelemetry(t.value);
+    }
+    if (o.status === "fulfilled" && o.value && Array.isArray(o.value.items)) {
+      setOrders(o.value.items);
+    }
+  }, []);
+
   const loadProducts = useCallback(async () => {
     setIsLoading(true);
     setLoadError(null);
     try {
-      const result = await fetchProducts();
+      const result = await fetchProducts(
+        searchTerm || selectedCategory
+          ? { q: searchTerm || undefined, category: selectedCategory || undefined }
+          : undefined,
+      );
       setProducts(result.items);
+      if (Array.isArray(result.categories) && result.categories.length > 0) {
+        setCategories(result.categories);
+      } else {
+        setCategories((prev) =>
+          prev.length > 0
+            ? prev
+            : Array.from(new Set(result.items.map((p) => p.category))).sort(),
+        );
+      }
     } catch (err) {
       setLoadError(
         err instanceof Error ? err.message : "Failed to load Demo Shop catalog.",
@@ -35,11 +84,17 @@ export function ShopPage() {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [searchTerm, selectedCategory]);
 
   useEffect(() => {
     void loadProducts();
   }, [loadProducts]);
+
+  useEffect(() => {
+    void loadShopStatusAndOrders();
+    const id = window.setInterval(() => void loadShopStatusAndOrders(), 5000);
+    return () => window.clearInterval(id);
+  }, [loadShopStatusAndOrders]);
 
   const cartLines = useMemo<CartLine[]>(() => {
     const byId = new Map(products.map((p) => [p.id, p]));
@@ -95,7 +150,7 @@ export function ShopPage() {
       if (result.ok) {
         setCart({});
       }
-      await loadProducts();
+      await Promise.all([loadProducts(), loadShopStatusAndOrders()]);
     } catch (err) {
       setCheckoutOutcome({
         ok: false,
@@ -119,14 +174,88 @@ export function ShopPage() {
             Live transactional catalog backed by PostgreSQL (`demo_shop`).
           </p>
         </div>
-        <button
-          type="button"
-          className="refresh-button"
-          onClick={() => void loadProducts()}
-          disabled={isLoading}
-        >
-          {isLoading ? "Loading..." : "Refresh Catalog"}
-        </button>
+        <div className="controls-bar">
+          {shopHealth && (
+            <span
+              className={`status-badge ${
+                shopHealth.overallStatus === "ok"
+                  ? "status-healthy"
+                  : shopHealth.overallStatus === "degraded"
+                    ? "status-loading"
+                    : "status-unavailable"
+              }`}
+            >
+              SLA: {shopHealth.overallStatus.toUpperCase()}
+              {shopHealth.databaseLatencyMs !== null
+                ? ` · DB ${shopHealth.databaseLatencyMs.toFixed(1)} ms`
+                : ""}
+            </span>
+          )}
+          {telemetry && typeof telemetry.p95_latency_ms === "number" && (
+            <span className="meta-pill">
+              p95: <strong>{telemetry.p95_latency_ms.toFixed(0)} ms</strong> · Err:{" "}
+              <strong>{((telemetry.error_5xx_rate ?? 0) * 100).toFixed(1)}%</strong>
+            </span>
+          )}
+          <button
+            type="button"
+            className="refresh-button"
+            onClick={() => void loadProducts()}
+            disabled={isLoading}
+          >
+            {isLoading ? "Loading..." : "Refresh Catalog"}
+          </button>
+        </div>
+      </div>
+
+      {shopHealth &&
+        (shopHealth.overallStatus === "degraded" ||
+          shopHealth.overallStatus === "unavailable") && (
+          <div className="alert-banner" role="status">
+            <div>
+              <strong>
+                Demo Shop experiencing {shopHealth.overallStatus.toUpperCase()} performance
+              </strong>
+              <span>
+                Latency or dependency degradation detected (DB: {shopHealth.databaseStatus}, Product API:{" "}
+                {shopHealth.productApiStatus}, Payment API: {shopHealth.paymentApiStatus}).
+              </span>
+            </div>
+          </div>
+        )}
+
+      <div className="filter-bar">
+        <div>
+          <label className="field-label" htmlFor="shop-search-input">
+            Search Catalog
+          </label>
+          <input
+            id="shop-search-input"
+            type="text"
+            className="field-input"
+            placeholder="Name, SKU, or keyword..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+          />
+        </div>
+        <div>
+          <label className="field-label" htmlFor="shop-category-select">
+            Category
+          </label>
+          <select
+            id="shop-category-select"
+            className="field-input"
+            value={selectedCategory}
+            onChange={(e) => setSelectedCategory(e.target.value)}
+          >
+            <option value="">All Categories</option>
+            {categories.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {loadError && (
@@ -274,6 +403,56 @@ export function ShopPage() {
           )}
         </aside>
       </div>
+
+      {orders.length > 0 && (
+        <section aria-labelledby="recent-orders-heading">
+          <div className="section-header">
+            <h3 id="recent-orders-heading" className="section-title">
+              Recent Order Transactions ({orders.length})
+            </h3>
+          </div>
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Order</th>
+                  <th>Status</th>
+                  <th>Payment</th>
+                  <th>Total</th>
+                  <th>Items</th>
+                  <th>Timestamp</th>
+                </tr>
+              </thead>
+              <tbody>
+                {orders.map((ord) => (
+                  <tr key={ord.id}>
+                    <td>
+                      <code>#{ord.id}</code>
+                    </td>
+                    <td>
+                      <span
+                        className={`status-badge ${
+                          ord.status === "PAID" ? "status-healthy" : "status-unavailable"
+                        }`}
+                      >
+                        {ord.status}
+                      </span>
+                    </td>
+                    <td>
+                      {ord.payment_method ?? "—"} ({ord.payment_status ?? "—"})
+                    </td>
+                    <td>${ord.total_amount}</td>
+                    <td>
+                      {ord.items.map((it) => `${it.name ?? `#${it.product_id}`}×${it.quantity}`).join(", ")}
+                    </td>
+                    <td>{new Date(ord.created_at).toLocaleString()}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
     </main>
   );
 }

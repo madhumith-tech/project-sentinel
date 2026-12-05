@@ -1,4 +1,6 @@
+import { useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
+import { fetchDemoShopHealth } from "../services/demoShopApi";
 
 interface HeaderProps {
   appName: string | null;
@@ -13,6 +15,47 @@ export function Header({
   environment,
   isLoading,
 }: HeaderProps) {
+  const [shopHealth, setShopHealth] = useState<string>("checking");
+
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const res = await fetchDemoShopHealth();
+        if (active) {
+          setShopHealth(res.overallStatus);
+        }
+      } catch {
+        if (active) {
+          setShopHealth("unreachable");
+        }
+      }
+    };
+    void load();
+    const id = window.setInterval(() => void load(), 10_000);
+    return () => {
+      active = false;
+      window.clearInterval(id);
+    };
+  }, []);
+
+  const healthLabel =
+    shopHealth === "ok"
+      ? "HEALTHY"
+      : shopHealth === "degraded"
+        ? "DEGRADED"
+        : shopHealth === "unavailable"
+          ? "CRITICAL"
+          : shopHealth.toUpperCase();
+
+  const healthClass =
+    shopHealth === "ok"
+      ? "status-healthy"
+      : shopHealth === "degraded"
+        ? "status-loading"
+        : shopHealth === "unavailable" || shopHealth === "unreachable"
+          ? "status-unavailable"
+          : "status-unknown";
   return (
     <header className="app-header">
       <div className="header-inner">
@@ -90,9 +133,20 @@ export function Header({
           >
             Failure Lab
           </NavLink>
+          <NavLink
+            to="/demo"
+            className={({ isActive }) =>
+              `nav-link ${isActive ? "nav-link-active" : ""}`
+            }
+          >
+            Run Demo
+          </NavLink>
         </nav>
 
         <div className="header-meta">
+          <span className={`status-badge ${healthClass}`}>
+            Shop: {healthLabel}
+          </span>
           <span className="meta-pill">
             Version:{" "}
             <strong>

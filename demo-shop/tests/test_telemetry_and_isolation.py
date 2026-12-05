@@ -31,8 +31,18 @@ def test_metrics_expose_expected_series_and_route_templates(client: TestClient) 
     assert "checkout_total" in text_body
     assert 'route="/api/v1/products/{id}"' in text_body
     assert f'/api/v1/products/{prod_id}' not in text_body
-    for fid in ("F001", "F002", "F003", "F004", "F005", "F006"):
+    for fid in ("F001", "F002", "F003", "F004", "F005", "F006", "F007", "F008", "F009", "F010", "F011"):
         assert fid not in text_body
+    assert "demo_shop_http_latency_p95_seconds" in text_body
+    assert "demo_shop_db_pool_utilization_ratio" in text_body
+
+    live = client.get("/api/v1/telemetry/live")
+    assert live.status_code == 200
+    live_data = live.json()
+    assert live_data["total_requests"] >= 2
+    assert "db_pool" in live_data
+    assert "host" in live_data
+    assert live_data["host"]["source"] in {"/proc", "unavailable"}
 
 
 def test_diagnostic_events_contain_only_symptoms_never_fault_wording(

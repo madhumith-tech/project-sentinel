@@ -40,11 +40,17 @@ WHITELISTED_METRICS = frozenset(
         "db_health_latency_ms",
         "http_request_rate",
         "http_error_rate",
+        "http_4xx_rate",
         "http_latency_p95_seconds",
+        "http_latency_p99_seconds",
         "http_latency_mean_seconds",
         "db_query_latency_p95_seconds",
         "db_query_latency_mean_seconds",
         "db_error_rate",
+        "db_pool_utilization_ratio",
+        "host_cpu_percent",
+        "host_memory_percent",
+        "host_memory_available_mb",
         "checkout_rate",
     }
 )
@@ -165,7 +171,9 @@ def _format_latest_metrics(
                 reason = "unavailable"
             elif row.metric_name in (
                 "http_error_rate",
+                "http_4xx_rate",
                 "http_latency_p95_seconds",
+                "http_latency_p99_seconds",
                 "http_latency_mean_seconds",
                 "db_query_latency_p95_seconds",
                 "db_query_latency_mean_seconds",

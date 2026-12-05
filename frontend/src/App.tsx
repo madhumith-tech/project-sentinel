@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { BrowserRouter, Link, Route, Routes } from "react-router-dom";
 import { Header } from "./components/Header";
 import { DashboardPage } from "./pages/DashboardPage";
+import { DemoModePage } from "./pages/DemoModePage";
 import { FailureLabPage } from "./pages/FailureLabPage";
 import { IncidentDetailPage } from "./pages/IncidentDetailPage";
 import { IncidentsPage } from "./pages/IncidentsPage";
@@ -83,6 +84,7 @@ export function App({ queryClient = defaultQueryClient }: { queryClient?: QueryC
             <Route path="/intelligence" element={<IntelligencePage />} />
             <Route path="/shop" element={<ShopPage />} />
             <Route path="/failure-lab" element={<FailureLabPage />} />
+            <Route path="/demo" element={<DemoModePage />} />
             <Route
               path="*"
               element={

@@ -39,6 +39,52 @@ export interface Product {
 export interface ProductListResponse {
   items: Product[];
   total: number;
+  categories?: string[];
+}
+
+export interface OrderDetailPayload {
+  id: number;
+  status: "PAID" | "PAYMENT_FAILED";
+  total_amount: string;
+  payment_method: string | null;
+  payment_status: string | null;
+  failure_reason: string | null;
+  items: OrderItemSummary[];
+  created_at: string;
+}
+
+export interface OrderListResponse {
+  items: OrderDetailPayload[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface LiveTelemetryResponse {
+  timestamp: string;
+  window_seconds: number;
+  total_requests: number;
+  throughput_rps: number;
+  error_4xx_rate: number;
+  error_5xx_rate: number;
+  avg_latency_ms: number;
+  p95_latency_ms: number;
+  p99_latency_ms: number;
+  db_avg_latency_ms: number;
+  db_max_latency_ms: number;
+  db_pool: {
+    size: number | null;
+    checked_out: number | null;
+    overflow: number | null;
+    utilization_ratio: number | null;
+  };
+  host: {
+    cpu_percent: number | null;
+    memory_percent: number | null;
+    memory_available_mb: number | null;
+    source: string;
+  };
+  services: Record<string, Record<string, number>>;
 }
 
 export type PaymentMethod = "test_card_ok" | "test_card_declined";
@@ -87,6 +133,9 @@ export interface FaultState {
   id: string;
   name: string;
   description: string;
+  severity?: string;
+  affected_component?: string;
+  affected_endpoints?: string[];
   enabled: boolean;
   config: Record<string, number>;
   default_config: Record<string, number>;

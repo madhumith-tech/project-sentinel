@@ -186,6 +186,19 @@ export function RecoveryVerificationPanel({
                 Verification:{" "}
                 {selectedRun?.status ?? detail.execution_verification_status ?? "NOT_VERIFIED"}
               </span>
+              {detail.outcome_label && (
+                <span
+                  className={`status-badge ${
+                    detail.outcome_label === "RECOVERED"
+                      ? "status-healthy"
+                      : detail.outcome_label === "RECOVERY FAILED"
+                        ? "status-unavailable"
+                        : "status-loading"
+                  }`}
+                >
+                  {detail.outcome_label}
+                </span>
+              )}
               {selectedRun && (
                 <span className="meta-pill">
                   Run:{" "}
@@ -237,6 +250,76 @@ export function RecoveryVerificationPanel({
                   </div>
                 )}
               </div>
+
+              {detail.next_suggested_action && (
+                <div className="status-card">
+                  <h4 className="fault-card-title">Next Suggested Action</h4>
+                  <p className="status-card-detail" style={{ color: "var(--text-primary)" }}>
+                    {detail.next_suggested_action}
+                  </p>
+                </div>
+              )}
+
+              {Array.isArray(detail.before_after_metrics) &&
+                detail.before_after_metrics.length > 0 && (
+                  <div className="status-card">
+                    <h4 className="fault-card-title">
+                      Before vs After Remediation Metrics
+                    </h4>
+                    <div className="table-wrap">
+                      <table className="data-table">
+                        <thead>
+                          <tr>
+                            <th>Metric</th>
+                            <th>Service</th>
+                            <th>Before</th>
+                            <th>After</th>
+                            <th>Delta</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {detail.before_after_metrics.map((row) => (
+                            <tr key={`${row.metric_name}-${row.service ?? "global"}`}>
+                              <td>
+                                <code>{row.metric_name}</code>
+                              </td>
+                              <td>{row.service ?? "demo-shop"}</td>
+                              <td>
+                                <code>
+                                  {row.before_value !== null
+                                    ? `${row.before_value}${row.unit ? ` ${row.unit}` : ""}`
+                                    : "—"}
+                                </code>
+                              </td>
+                              <td>
+                                <code>
+                                  {row.after_value !== null
+                                    ? `${row.after_value}${row.unit ? ` ${row.unit}` : ""}`
+                                    : "—"}
+                                </code>
+                              </td>
+                              <td>
+                                <span
+                                  className={`status-badge ${
+                                    row.improved === true
+                                      ? "status-healthy"
+                                      : row.improved === false
+                                        ? "status-unavailable"
+                                        : "status-unknown"
+                                  }`}
+                                >
+                                  {row.delta !== null
+                                    ? `${row.delta > 0 ? "+" : ""}${row.delta}`
+                                    : "—"}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
 
               <div className="status-card">
                 <h4 className="fault-card-title">
