@@ -54,7 +54,7 @@ class Settings(BaseSettings):
     DB_POOL_SIZE: int = Field(default=5, ge=1, le=50)
     DB_MAX_OVERFLOW: int = Field(default=5, ge=0, le=50)
     DB_POOL_TIMEOUT: int = Field(default=5, ge=1, le=60)
-    DB_CONNECT_TIMEOUT: int = Field(default=3, ge=1, le=30)
+    DB_CONNECT_TIMEOUT: int = Field(default=2, ge=1, le=30)
 
     @field_validator("APP_NAME", "APP_VERSION")
     @classmethod

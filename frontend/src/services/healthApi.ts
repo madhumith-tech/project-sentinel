@@ -6,7 +6,7 @@ import type {
 } from "../types/health";
 
 const DEFAULT_API_BASE_URL = "http://localhost:8000";
-const REQUEST_TIMEOUT_MS = 5000;
+const REQUEST_TIMEOUT_MS = 10000;
 
 export function getApiBaseUrl(): string {
   const configured = import.meta.env.VITE_API_BASE_URL;
@@ -85,7 +85,7 @@ export async function fetchSystemSnapshot(): Promise<SystemSnapshot> {
   } catch (error) {
     const reason =
       error instanceof DOMException && error.name === "AbortError"
-        ? "Health request timed out after 5 seconds."
+        ? "Health request timed out after 10 seconds."
         : "Cannot connect to the Sentinel backend API.";
 
     return {
