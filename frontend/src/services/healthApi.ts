@@ -10,11 +10,17 @@ const REQUEST_TIMEOUT_MS = 10000;
 
 export function getApiBaseUrl(): string {
   const configured = import.meta.env.VITE_API_BASE_URL;
-  const base =
+  const raw =
     typeof configured === "string" && configured.trim().length > 0
       ? configured.trim()
       : DEFAULT_API_BASE_URL;
-  return base.replace(/\/+$/, "");
+  const normalized =
+    raw.startsWith("http://") || raw.startsWith("https://")
+      ? raw
+      : raw.startsWith("localhost") || raw.startsWith("127.0.0.1")
+        ? `http://${raw}`
+        : `https://${raw}`;
+  return normalized.replace(/\/+$/, "");
 }
 
 async function fetchJsonWithTimeout<T>(

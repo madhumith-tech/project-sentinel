@@ -17,11 +17,17 @@ const REQUEST_TIMEOUT_MS = 10_000;
 
 export function getDemoShopBaseUrl(): string {
   const configured = import.meta.env.VITE_DEMO_SHOP_API_URL;
-  const base =
+  const raw =
     typeof configured === "string" && configured.trim().length > 0
       ? configured.trim()
       : DEFAULT_DEMO_SHOP_URL;
-  return base.replace(/\/+$/, "");
+  const normalized =
+    raw.startsWith("http://") || raw.startsWith("https://")
+      ? raw
+      : raw.startsWith("localhost") || raw.startsWith("127.0.0.1")
+        ? `http://${raw}`
+        : `https://${raw}`;
+  return normalized.replace(/\/+$/, "");
 }
 
 async function fetchWithTimeout(

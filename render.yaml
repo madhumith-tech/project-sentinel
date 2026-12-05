@@ -36,7 +36,7 @@ services:
       - key: CORS_ORIGINS
         value: http://localhost:5173
       - key: CORS_ORIGIN_REGEX
-        value: https://.*\.vercel\.app
+        value: https://.*(\.vercel\.app|\.onrender\.com)
       - key: DEMO_SHOP_DB_HOST
         fromDatabase:
           name: demo-shop-postgres
@@ -76,7 +76,7 @@ services:
       - key: CORS_ORIGINS
         value: http://localhost:5173
       - key: CORS_ORIGIN_REGEX
-        value: https://.*\.vercel\.app
+        value: https://.*(\.vercel\.app|\.onrender\.com)
       - key: DEMO_SHOP_BASE_URL
         fromService:
           type: web
@@ -126,3 +126,27 @@ services:
         value: gemini-2.5-flash
       - key: AUTONOMOUS_RECOVERY_ENABLED
         value: "false"
+
+  - type: web
+    name: sentinel-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_BASE_URL
+        fromService:
+          type: web
+          name: sentinel-backend
+          property: host
+      - key: VITE_DEMO_SHOP_API_URL
+        fromService:
+          type: web
+          name: sentinel-demo-shop
+          property: host
+      - key: VITE_REFRESH_INTERVAL_MS
+        value: "5000"

@@ -6,7 +6,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | **Sentinel Backend** | `backend` | FastAPI (`0.165.1`) + Uvicorn + SQLAlchemy + Alembic | `app.main:app` ([backend/app/main.py](../backend/app/main.py)) | **Render Web Service** (`sentinel-backend`) |
 | **Demo Shop API** | `demo-shop` | FastAPI (`0.165.1`) + Uvicorn + SQLAlchemy + Alembic | `app.main:app` ([demo-shop/app/main.py](../demo-shop/app/main.py)) | **Render Web Service** (`sentinel-demo-shop`) |
-| **Operations Frontend** | `frontend` | React 19 + TypeScript + Vite (`8.4.1`) | `src/main.tsx` ([frontend/src/main.tsx](../frontend/src/main.tsx)) | **Vercel** (existing deployment + [vercel.json](../frontend/vercel.json)) |
+| **Operations Frontend** | `frontend` | React 19 + TypeScript + Vite (`8.4.1`) | `src/main.tsx` ([frontend/src/main.tsx](../frontend/src/main.tsx)) | **Render Static Site** (`sentinel-frontend`) and **Vercel** ([vercel.json](../frontend/vercel.json)) |
 | **Docker Recovery Executor** | `executor` | FastAPI (`docker` CLI / `/var/run/docker.sock`) | `app.main:app` ([executor/app/main.py](../executor/app/main.py)) | Docker Compose / VM only (no Docker socket on Render managed Web Services) |
 
 ### Background Loops & Concurrency Rules
