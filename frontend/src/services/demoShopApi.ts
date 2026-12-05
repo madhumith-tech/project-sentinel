@@ -1,0 +1,233 @@
+import type {
+  ActiveFaultsResponse,
+  CheckoutItemInput,
+  CheckoutResponseWithTiming,
+  CheckoutResultPayload,
+  DemoShopHealthResponse,
+  DemoShopStatusSnapshot,
+  FaultListResponse,
+  PaymentMethod,
+  ProductListResponse,
+} from "../types/demoShop";
+
+const DEFAULT_DEMO_SHOP_URL = "http://localhost:8001";
+const REQUEST_TIMEOUT_MS = 10_000;
+
+export function getDemoShopBaseUrl(): string {
+  const configured = import.meta.env.VITE_DEMO_SHOP_API_URL;
+  const base =
+    typeof configured === "string" && configured.trim().length > 0
+      ? configured.trim()
+      : DEFAULT_DEMO_SHOP_URL;
+  return base.replace(/\/+$/, "");
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init?: RequestInit,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    return await fetch(url, {
+      ...init,
+      headers: {
+        Accept: "application/json",
+        ...(init?.headers ?? {}),
+      },
+      signal: controller.signal,
+    });
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+async function parseErrorMessage(response: Response, fallback: string): Promise<string> {
+  try {
+    const body = (await response.json()) as {
+      error?: { message?: string };
+      detail?: string;
+    };
+    return body?.error?.message || body?.detail || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export async function fetchDemoShopHealth(): Promise<DemoShopStatusSnapshot> {
+  const apiBaseUrl = getDemoShopBaseUrl();
+  const checkedAt = new Date().toISOString();
+
+  try {
+    const response = await fetchWithTimeout(`${apiBaseUrl}/api/v1/health`);
+    if (response.status !== 200 && response.status !== 503) {
+      throw new Error(`Unexpected HTTP status ${response.status}`);
+    }
+    const data = (await response.json()) as DemoShopHealthResponse;
+    return {
+      apiBaseUrl,
+      reachable: true,
+      overallStatus: data.status,
+      productApiStatus: data.components.product_api.status,
+      paymentApiStatus: data.components.payment_api.status,
+      databaseStatus: data.components.database.status,
+      databaseLatencyMs: data.components.database.latency_ms,
+      checkedAt,
+      errorMessage:
+        data.status === "unavailable"
+          ? "Demo Shop database reported unavailable."
+          : null,
+    };
+  } catch (err) {
+    const detail =
+      err instanceof DOMException && err.name === "AbortError"
+        ? "Demo Shop health request timed out."
+        : "Cannot reach the Demo Shop service.";
+    return {
+      apiBaseUrl,
+      reachable: false,
+      overallStatus: "unreachable",
+      productApiStatus: "unreachable",
+      paymentApiStatus: "unreachable",
+      databaseStatus: "unknown",
+      databaseLatencyMs: null,
+      checkedAt,
+      errorMessage: `Demo Shop unreachable: ${detail}`,
+    };
+  }
+}
+
+export async function fetchProducts(): Promise<ProductListResponse> {
+  const base = getDemoShopBaseUrl();
+  const response = await fetchWithTimeout(`${base}/api/v1/products`);
+  if (!response.ok) {
+    const msg = await parseErrorMessage(
+      response,
+      `Failed to load products (HTTP ${response.status}).`,
+    );
+    throw new Error(msg);
+  }
+  return (await response.json()) as ProductListResponse;
+}
+
+export async function submitCheckout(
+  items: CheckoutItemInput[],
+  paymentMethod: PaymentMethod,
+): Promise<CheckoutResponseWithTiming> {
+  const base = getDemoShopBaseUrl();
+  const started = performance.now();
+
+  const response = await fetchWithTimeout(`${base}/api/v1/checkout`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ items, payment_method: paymentMethod }),
+  });
+  const roundTripMs = Math.round((performance.now() - started) * 100) / 100;
+
+  if (response.status === 201 || response.status === 402) {
+    const data = (await response.json()) as CheckoutResultPayload;
+    return {
+      ok: response.status === 201,
+      httpStatus: response.status,
+      roundTripMs,
+      data,
+      errorMessage:
+        response.status === 402
+          ? data.failure_reason || "Payment declined."
+          : null,
+    };
+  }
+
+  const errorMessage = await parseErrorMessage(
+    response,
+    `Checkout failed (HTTP ${response.status}).`,
+  );
+  return {
+    ok: false,
+    httpStatus: response.status,
+    roundTripMs,
+    data: null,
+    errorMessage,
+  };
+}
+
+export async function fetchFaults(): Promise<FaultListResponse> {
+  const base = getDemoShopBaseUrl();
+  const response = await fetchWithTimeout(`${base}/api/v1/faults`);
+  if (!response.ok) {
+    const msg = await parseErrorMessage(
+      response,
+      `Failed to load faults (HTTP ${response.status}).`,
+    );
+    throw new Error(msg);
+  }
+  return (await response.json()) as FaultListResponse;
+}
+
+export async function fetchActiveFaults(): Promise<ActiveFaultsResponse> {
+  const base = getDemoShopBaseUrl();
+  const response = await fetchWithTimeout(`${base}/api/v1/faults/active`);
+  if (!response.ok) {
+    const msg = await parseErrorMessage(
+      response,
+      `Failed to load active faults (HTTP ${response.status}).`,
+    );
+    throw new Error(msg);
+  }
+  return (await response.json()) as ActiveFaultsResponse;
+}
+
+export async function activateFault(
+  faultId: string,
+  config: Record<string, number>,
+  durationSeconds: number,
+): Promise<void> {
+  const base = getDemoShopBaseUrl();
+  const response = await fetchWithTimeout(
+    `${base}/api/v1/faults/${encodeURIComponent(faultId)}/activate`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        config: Object.keys(config).length > 0 ? config : undefined,
+        duration_seconds: durationSeconds,
+      }),
+    },
+  );
+  if (!response.ok) {
+    const msg = await parseErrorMessage(
+      response,
+      `Failed to activate ${faultId} (HTTP ${response.status}).`,
+    );
+    throw new Error(msg);
+  }
+}
+
+export async function deactivateFault(faultId: string): Promise<void> {
+  const base = getDemoShopBaseUrl();
+  const response = await fetchWithTimeout(
+    `${base}/api/v1/faults/${encodeURIComponent(faultId)}/deactivate`,
+    { method: "POST" },
+  );
+  if (!response.ok) {
+    const msg = await parseErrorMessage(
+      response,
+      `Failed to deactivate ${faultId} (HTTP ${response.status}).`,
+    );
+    throw new Error(msg);
+  }
+}
+
+export async function resetAllFaults(): Promise<void> {
+  const base = getDemoShopBaseUrl();
+  const response = await fetchWithTimeout(`${base}/api/v1/faults/reset`, {
+    method: "POST",
+  });
+  if (!response.ok) {
+    const msg = await parseErrorMessage(
+      response,
+      `Failed to reset faults (HTTP ${response.status}).`,
+    );
+    throw new Error(msg);
+  }
+}

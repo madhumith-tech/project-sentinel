@@ -1,3 +1,5 @@
+import { NavLink } from "react-router-dom";
+
 interface HeaderProps {
   appName: string | null;
   version: string | null;
@@ -37,6 +39,34 @@ export function Header({
             <p className="brand-subtitle">Operations &amp; Readiness Console</p>
           </div>
         </div>
+
+        <nav className="app-nav" aria-label="Primary Navigation">
+          <NavLink
+            to="/"
+            end
+            className={({ isActive }) =>
+              `nav-link ${isActive ? "nav-link-active" : ""}`
+            }
+          >
+            Dashboard
+          </NavLink>
+          <NavLink
+            to="/shop"
+            className={({ isActive }) =>
+              `nav-link ${isActive ? "nav-link-active" : ""}`
+            }
+          >
+            Demo Shop
+          </NavLink>
+          <NavLink
+            to="/failure-lab"
+            className={({ isActive }) =>
+              `nav-link ${isActive ? "nav-link-active" : ""}`
+            }
+          >
+            Failure Lab
+          </NavLink>
+        </nav>
 
         <div className="header-meta">
           <span className="meta-pill">

@@ -1,72 +1,38 @@
-# API Contracts — Phase 0
+# API Contracts
 
-Base URL (local): `http://localhost:8000`
+## Sentinel Backend (`http://localhost:8000`)
 
-All responses are JSON. Unhandled errors return HTTP 500 with `{"status": "error", "detail": "Internal server error."}` and never expose stack traces or credentials.
-
----
-
-## 1. Service Metadata
-`GET /`
-
-Returns basic service identification, version, and active environment.
-
-### Success Response — `200 OK`
-```json
-{
-  "name": "Project Sentinel",
-  "description": "AI-powered application monitoring, incident investigation, and controlled recovery platform.",
-  "version": "0.1.0",
-  "environment": "development"
-}
-```
+- `GET /` — Service metadata (`name`, `description`, `version`, `environment`).
+- `GET /api/v1/health/live` — Process liveness (`200`).
+- `GET /api/v1/health/ready` — Real PostgreSQL `SELECT 1` readiness (`200` with `duration_ms`, or `503` when unavailable).
 
 ---
 
-## 2. Process Liveness
-`GET /api/v1/health/live`
+## Demo Shop Backend (`http://localhost:8001`)
 
-Checks that the FastAPI process is running and responsive. Does **not** touch PostgreSQL.
+### Health
+- `GET /api/v1/health/live` — Process-only liveness (`200`), never touches DB or faults.
+- `GET /api/v1/health` — Component health (`product_api`, `payment_api`, `database` with `latency_ms`). Returns `200` (`ok` or `degraded` if `latency_ms > HEALTH_DB_DEGRADED_MS`) or `503` (`unavailable`).
 
-### Success Response — `200 OK`
-```json
-{
-  "status": "ok",
-  "service": "Project Sentinel",
-  "version": "0.1.0",
-  "environment": "development",
-  "timestamp": "2026-12-05T11:00:00.000000Z"
-}
-```
+### Catalog & Checkout
+- `GET /api/v1/products` — List seeded products (`id`, `sku`, `name`, `description`, `price`, `stock_quantity`, `category`, `availability`).
+- `GET /api/v1/products/{id}` — Product detail (`200`, `404` unknown id, `422` invalid id).
+- `POST /api/v1/checkout` — Request: `{"items": [{"product_id": 1, "quantity": 1}], "payment_method": "test_card_ok" | "test_card_declined"}`.
+  - `201`: `status="PAID"`, inventory decremented.
+  - `402`: `status="PAYMENT_FAILED"`, audit order & failed payment persisted, inventory unchanged.
+  - `404`: unknown product (no rows written).
+  - `409`: insufficient stock (no rows written).
+  - `422`: invalid request body.
+  - `503`: database unavailable / `F006` active (full rollback).
+- `GET /api/v1/orders/{id}` — Persisted order + items + payment summary (`200` or `404`).
 
----
+### Controlled Failure Injection
+- `GET /api/v1/faults` — Lists `F001`–`F006`, parameter bounds, `fault_injection_enabled`, `server_time`, and bounded `audit_history`.
+- `GET /api/v1/faults/active` — Currently active faults + `server_time`.
+- `POST /api/v1/faults/{fault_id}/activate` — Optional body `{"config": {...}, "duration_seconds": 60}`. Returns `200`, `403` (disabled/production), `404` (unknown), `409` (already active), or `422` (invalid config/duration).
+- `POST /api/v1/faults/{fault_id}/deactivate` — Idempotent deactivation (`200`, or `404` unknown fault).
+- `POST /api/v1/faults/reset` — Deactivates all active faults (`200`).
 
-## 3. Database-Backed Readiness
-`GET /api/v1/health/ready`
-
-Executes a live `SELECT 1` query against PostgreSQL and reports the measured query duration in milliseconds.
-
-### Success Response — `200 OK`
-```json
-{
-  "status": "ready",
-  "database": {
-    "status": "healthy",
-    "duration_ms": 2.15
-  },
-  "timestamp": "2026-12-05T11:00:00.000000Z"
-}
-```
-
-### Failure Response (Database Unavailable) — `503 Service Unavailable`
-```json
-{
-  "status": "unavailable",
-  "detail": "Database is unavailable.",
-  "database": {
-    "status": "unavailable",
-    "duration_ms": 3001.42
-  },
-  "timestamp": "2026-12-05T11:00:00.000000Z"
-}
-```
+### Telemetry
+- `GET /metrics` — Prometheus text format (`http_requests_total`, `http_request_duration_seconds`, `db_query_duration_seconds`, `db_errors_total`, `checkout_total`).
+- `GET /api/v1/diagnostics/events?limit=100` — Bounded symptom-only operational events (slow requests, 5xx, DB errors).

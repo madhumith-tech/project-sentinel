@@ -14,7 +14,7 @@ from urllib.parse import quote_plus
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
-ALLOWED_ENVIRONMENTS = {"development", "staging", "production", "test"}
+ALLOWED_ENVIRONMENTS = {"local", "demo", "development", "staging", "production", "test"}
 ALLOWED_LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
 _ROOT_ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
 

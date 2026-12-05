@@ -1,21 +1,24 @@
 # Project Sentinel
 
-Project Sentinel is an AI-powered application monitoring, incident investigation, and controlled recovery platform built as an incremental modular monolith. **Phase 0** establishes the runnable backend, frontend, PostgreSQL database, Docker Compose stack, automated tests, and documentation foundation.
+Project Sentinel is an AI-powered application monitoring, incident investigation, and controlled recovery platform built incrementally as a modular monolith.
+
+- **Phase 0:** Sentinel backend foundation, PostgreSQL 16 setup, Alembic baseline, React operations dashboard, Docker Compose.
+- **Phase 1:** Independent **Demo Shop** (`demo-shop/`) with Product & Payment APIs, transactional checkout, isolated `demo_shop_app` DB role, controlled failure-injection engine (`F001`–`F006`), Prometheus `/metrics`, symptom-only `/diagnostics/events`, bounded traffic generator, and extended React UI (`/`, `/shop`, `/failure-lab`).
 
 ## Tech Stack
 
-- **Backend:** Python 3.12+, FastAPI, Pydantic Settings, SQLAlchemy 2.x, Alembic, Psycopg 3 (`postgresql+psycopg://`), Uvicorn, Pytest, HTTPX
-- **Frontend:** React 19, TypeScript, Vite, Fetch API, Vitest, React Testing Library
-- **Database:** PostgreSQL 16 (official Docker image)
-- **Infrastructure:** Docker, Docker Compose, Git
+- **Sentinel Backend (`backend/`):** Python 3.12+, FastAPI, Pydantic Settings, SQLAlchemy 2.x, Alembic, Psycopg 3, Uvicorn, Pytest, HTTPX
+- **Demo Shop Backend (`demo-shop/`):** Python 3.12+, FastAPI, Pydantic Settings, SQLAlchemy 2.x, Alembic, Psycopg 3, `prometheus_client`, Uvicorn (`--workers 1`), Pytest, HTTPX
+- **Frontend (`frontend/`):** React 19, TypeScript, Vite, `react-router-dom`, Fetch API, Vitest, React Testing Library
+- **Database & Infrastructure:** PostgreSQL 16 (`postgres:16-alpine`), Docker, Docker Compose, Git
+
+> **Single-Worker Requirement (`demo-shop`):** Demo Shop fault state and diagnostics ring buffer reside in process memory. Always run `demo-shop` with `--workers 1` (`uvicorn app.main:app --workers 1`).
 
 ## Prerequisites
 
 - Docker Desktop (or Docker Engine + Docker Compose v2)
 - Git
-- For local non-Docker development & testing:
-  - Python 3.12+
-  - Node.js 22+ / npm
+- For local non-Docker development/testing: Python 3.12+, Node.js 22+ / npm
 
 ## Environment Setup
 
@@ -31,89 +34,69 @@ Project Sentinel is an AI-powered application monitoring, incident investigation
    Copy-Item .env.example .env
    ```
 
-2. Edit `.env` and replace the placeholder `POSTGRES_PASSWORD` (and matching password in `DATABASE_URL`) with your local password. Never commit `.env`.
+2. Edit `.env` and replace `POSTGRES_PASSWORD` and `DEMO_SHOP_DB_PASSWORD` placeholders. Never commit `.env`.
 
-### Key Environment Variables
+### Environment Variables
 
 | Variable | Purpose | Default / Example |
 |---|---|---|
-| `APP_NAME` | Service display name | `Project Sentinel` |
-| `APP_VERSION` | Semantic version exposed by API | `0.1.0` |
-| `ENVIRONMENT` | `development`, `staging`, `production`, or `test` | `development` |
-| `LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING`, `ERROR`, or `CRITICAL` | `INFO` |
-| `PORT` | Backend HTTP port (honoured by Cloud Run & Docker) | `8000` |
-| `CORS_ORIGINS` | Allowed browser origins (JSON array or comma-separated) | `["http://localhost:5173"]` |
-| `POSTGRES_USER` | PostgreSQL superuser | `sentinel_user` |
-| `POSTGRES_PASSWORD` | PostgreSQL password | *(set in `.env`)* |
-| `POSTGRES_DB` | Primary PostgreSQL database | `sentinel` |
-| `SENTINEL_DB_NAME` | Sentinel platform database created at init | `sentinel` |
-| `DEMO_SHOP_DB_NAME` | Empty database reserved for Phase 1 Demo Shop | `demo_shop` |
-| `DATABASE_URL` | SQLAlchemy URL (`postgresql+psycopg://...`) | `postgresql+psycopg://...@postgres:5432/sentinel` |
-| `VITE_API_BASE_URL` | Host-reachable backend URL for the browser | `http://localhost:8000` |
+| `APP_NAME`, `APP_VERSION` | Sentinel service metadata | `Project Sentinel`, `0.1.0` |
+| `ENVIRONMENT` | Shared environment (`local`, `demo`, `test`, `development`, `staging`, `production`) | `demo` |
+| `LOG_LEVEL` | Structured JSON log level | `INFO` |
+| `PORT` | Sentinel backend HTTP port | `8000` |
+| `CORS_ORIGINS` | Allowed browser origins | `http://localhost:5173` |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | PostgreSQL admin credentials & Sentinel DB | `sentinel_user`, *(secret)*, `sentinel` |
+| `DEMO_SHOP_APP_NAME`, `DEMO_SHOP_APP_VERSION` | Demo Shop service metadata | `Project Sentinel Demo Shop`, `0.1.0` |
+| `DEMO_SHOP_PORT` | Demo Shop HTTP port | `8001` |
+| `DEMO_SHOP_DB_NAME`, `DEMO_SHOP_DB_USER`, `DEMO_SHOP_DB_PASSWORD` | Isolated Demo Shop DB & owner role | `demo_shop`, `demo_shop_app`, *(secret)* |
+| `FAULT_INJECTION_ENABLED` | Enable fault activation (only in `local`/`demo`/`test`) | `true` |
+| `FAULT_MAX_DURATION_SECONDS`, `FAULT_DEFAULT_DURATION_SECONDS` | Fault expiry bounds (seconds) | `600`, `300` |
+| `FAULT_MAX_LATENCY_SECONDS` | Maximum injected latency (seconds) | `5.0` |
+| `HEALTH_DB_DEGRADED_MS` | DB latency threshold marking Demo Shop `/health` as `degraded` | `1000` |
+| `SLOW_REQUEST_THRESHOLD_MS` | Threshold for recording slow HTTP diagnostic events | `1000` |
+| `TRAFFIC_RPS`, `TRAFFIC_CHECKOUT_RATIO` | Traffic generator rate (hard-capped at 10 RPS) & checkout mix | `2`, `0.2` |
+| `VITE_API_BASE_URL`, `VITE_DEMO_SHOP_API_URL` | Browser-reachable API URLs | `http://localhost:8000`, `http://localhost:8001` |
 
 ## Running with Docker Compose
 
-Start all services (PostgreSQL, FastAPI backend with Alembic baseline migration, Vite React dashboard):
+Start PostgreSQL, Sentinel backend, Demo Shop, and Frontend:
 
 ```bash
 docker compose up --build
 ```
 
-Service URLs:
-- **Frontend Dashboard:** http://localhost:5173
-- **Backend API:** http://localhost:8000
-- **Interactive API Docs (Swagger):** http://localhost:8000/docs
+Optional bounded traffic generator (`traffic` profile, not started by default):
+
+```bash
+docker compose --profile traffic up traffic-generator
+```
+
+### Local URLs
+- **Frontend Dashboard / Shop / Failure Lab:** http://localhost:5173
+- **Sentinel Backend API & Docs:** http://localhost:8000 / http://localhost:8000/docs
+- **Demo Shop API & Docs:** http://localhost:8001 / http://localhost:8001/docs
+- **Demo Shop Prometheus Metrics:** http://localhost:8001/metrics
 
 ### Stopping & Resetting
 
-- Stop containers while preserving PostgreSQL data:
-  ```bash
-  docker compose down
-  ```
-- Stop containers **and** delete the PostgreSQL volume (wipes all databases):
-  ```bash
-  docker compose down -v
-  ```
-
-## Local Development (Without Docker for App Processes)
-
-1. Start only PostgreSQL via Docker (or use a local PostgreSQL 16+ instance):
-   ```bash
-   docker compose up -d postgres
-   ```
-2. In `.env`, point `DATABASE_URL` (or `POSTGRES_HOST`) to `127.0.0.1:5432`.
-3. **Backend:**
-   ```bash
-   cd backend
-   python -m venv .venv
-   # Windows PowerShell: .venv\Scripts\Activate.ps1
-   # Linux/macOS: source .venv/bin/activate
-   pip install -r requirements.txt
-   alembic upgrade head
-   uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-   ```
-4. **Frontend:**
-   ```bash
-   cd frontend
-   npm install
-   npm run dev
-   ```
+- Stop containers (preserve database volume): `docker compose down`
+- Stop containers and wipe PostgreSQL volume (required if DB roles/init scripts change): `docker compose down -v`
 
 ## Running Tests
 
-### Backend Tests (Pytest)
-- Unit tests (no live database required):
-  ```bash
-  cd backend
-  pytest -m "not integration"
-  ```
-- All tests including PostgreSQL integration tests (requires running PostgreSQL and `TEST_DATABASE_URL` or `.env` pointing to `127.0.0.1:5432`):
-  ```bash
-  cd backend
-  pytest
-  ```
+### Sentinel Backend (Phase 0)
+```bash
+cd backend
+.\.venv\Scripts\python.exe -m pytest -v
+```
 
-### Frontend Tests (Vitest + React Testing Library)
+### Demo Shop Backend (Phase 1 — requires running PostgreSQL; uses throwaway `demo_shop_test` DB)
+```bash
+cd demo-shop
+.\.venv\Scripts\python.exe -m pytest -v
+```
+
+### Frontend (Phase 0 + Phase 1)
 ```bash
 cd frontend
 npm test
@@ -121,7 +104,6 @@ npm test
 
 ## Troubleshooting
 
-- **Port conflicts (`5432`, `8000`, or `5173` already in use):** Stop local PostgreSQL, Vite, or backend services occupying those ports, or update `POSTGRES_PORT` / `PORT` in `.env`.
-- **Docker daemon not running:** Start Docker Desktop and wait for the engine to report ready (`docker info`).
-- **CORS errors in browser:** Ensure `CORS_ORIGINS` in `.env` includes `http://localhost:5173` and `VITE_API_BASE_URL` uses `http://localhost:8000` (not the Docker service name `backend`).
-- **Database not ready:** Check `docker compose ps` and `docker compose logs postgres`. The backend runs `alembic upgrade head` only after PostgreSQL passes `pg_isready`. If you changed credentials after volume creation, run `docker compose down -v` and `docker compose up --build`.
+- **Database role errors after upgrading from Phase 0:** PostgreSQL init scripts only run on an empty volume. Run `docker compose down -v` once, then `docker compose up --build`.
+- **Fault activation returns HTTP 403:** Ensure `FAULT_INJECTION_ENABLED=true` and `ENVIRONMENT` is `local`, `demo`, or `test` (never `production`).
+- **CORS errors in browser:** Ensure `CORS_ORIGINS` includes `http://localhost:5173`, and `VITE_API_BASE_URL` / `VITE_DEMO_SHOP_API_URL` use `localhost` (not Docker service names).

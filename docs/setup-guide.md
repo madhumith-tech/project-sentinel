@@ -1,58 +1,30 @@
 # Reproducible Setup Guide
 
-## 1. Clone and Configure Environment
-
+## 1. Configure Environment
 ```powershell
-# PowerShell
 Copy-Item .env.example .env
 ```
+Set real local passwords for `POSTGRES_PASSWORD` and `DEMO_SHOP_DB_PASSWORD` in `.env`. Keep `ENVIRONMENT=demo` (or `local`) and `FAULT_INJECTION_ENABLED=true` for Failure Lab testing.
 
+## 2. Start the Stack
+If upgrading from a Phase 0 volume, recreate the volume once so `01-init-databases.sh` creates the `demo_shop_app` role and `sentinel` permissions:
 ```bash
-# Bash
-cp .env.example .env
-```
-
-Update `POSTGRES_PASSWORD` and the password inside `DATABASE_URL` in `.env` with a local development password.
-
-## 2. Start the Full Stack with Docker Compose
-
-```bash
+docker compose down -v
 docker compose up --build
 ```
 
-Startup sequence:
-1. `sentinel-postgres` starts PostgreSQL 16, runs `database/init/01-init-databases.sh` to ensure empty `sentinel` and `demo_shop` databases exist, and waits for `pg_isready`.
-2. `sentinel-backend` starts after PostgreSQL is healthy, runs `alembic upgrade head` (applying `0001_baseline`), and starts Uvicorn on port `8000`.
-3. `sentinel-frontend` starts after the backend is healthy and serves the Vite React dashboard on port `5173`.
+Services started:
+1. `sentinel-postgres` (`127.0.0.1:5432`)
+2. `sentinel-backend` (`127.0.0.1:8000`) — runs `alembic upgrade head` on `sentinel`
+3. `sentinel-demo-shop` (`127.0.0.1:8001`) — runs `alembic upgrade head` on `demo_shop` and idempotently seeds 10 products
+4. `sentinel-frontend` (`127.0.0.1:5173`)
 
-## 3. Verify Endpoints and Dashboard
-
-- API root: `http://localhost:8000/`
-- Liveness: `http://localhost:8000/api/v1/health/live`
-- Readiness: `http://localhost:8000/api/v1/health/ready`
-- Swagger UI: `http://localhost:8000/docs`
-- Dashboard: `http://localhost:5173/`
-
-## 4. Run Automated Tests Locally
-
-### Backend
+## 3. Optional Traffic Generator
 ```bash
-cd backend
-python -m venv .venv
-# Activate .venv, then:
-pip install -r requirements.txt
-pytest
-```
-Note: Integration tests in `tests/test_database.py` connect to PostgreSQL using `TEST_DATABASE_URL` or `DATABASE_URL` (pointing to `127.0.0.1:5432` when running outside Docker).
-
-### Frontend
-```bash
-cd frontend
-npm install
-npm test
+docker compose --profile traffic up traffic-generator
 ```
 
-## 5. Stop or Reset
-
-- Preserve data: `docker compose down`
-- Wipe PostgreSQL volume: `docker compose down -v`
+## 4. Run Automated Tests
+- Sentinel backend: `cd backend && .venv\Scripts\python.exe -m pytest -v`
+- Demo Shop backend: `cd demo-shop && .venv\Scripts\python.exe -m pytest -v`
+- Frontend: `cd frontend && npm test`

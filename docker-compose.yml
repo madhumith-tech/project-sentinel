@@ -11,6 +11,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-sentinel}
       SENTINEL_DB_NAME: ${SENTINEL_DB_NAME:-sentinel}
       DEMO_SHOP_DB_NAME: ${DEMO_SHOP_DB_NAME:-demo_shop}
+      DEMO_SHOP_DB_USER: ${DEMO_SHOP_DB_USER:-demo_shop_app}
+      DEMO_SHOP_DB_PASSWORD: ${DEMO_SHOP_DB_PASSWORD}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
@@ -66,6 +68,63 @@ services:
     networks:
       - sentinel_network
 
+  demo-shop:
+    build:
+      context: ./demo-shop
+      dockerfile: Dockerfile
+    container_name: sentinel-demo-shop
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DEMO_SHOP_APP_NAME: ${DEMO_SHOP_APP_NAME:-Project Sentinel Demo Shop}
+      DEMO_SHOP_APP_VERSION: ${DEMO_SHOP_APP_VERSION:-0.1.0}
+      ENVIRONMENT: ${ENVIRONMENT:-demo}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      PORT: ${DEMO_SHOP_PORT:-8001}
+      DEMO_SHOP_PORT: ${DEMO_SHOP_PORT:-8001}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      DEMO_SHOP_DB_HOST: postgres
+      DEMO_SHOP_DB_PORT: ${DEMO_SHOP_DB_PORT:-5432}
+      DEMO_SHOP_DB_NAME: ${DEMO_SHOP_DB_NAME:-demo_shop}
+      DEMO_SHOP_DB_USER: ${DEMO_SHOP_DB_USER:-demo_shop_app}
+      DEMO_SHOP_DB_PASSWORD: ${DEMO_SHOP_DB_PASSWORD}
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-5}
+      DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-5}
+      DB_POOL_TIMEOUT: ${DB_POOL_TIMEOUT:-5}
+      DB_CONNECT_TIMEOUT: ${DB_CONNECT_TIMEOUT:-2}
+      FAULT_INJECTION_ENABLED: ${FAULT_INJECTION_ENABLED:-true}
+      FAULT_MAX_DURATION_SECONDS: ${FAULT_MAX_DURATION_SECONDS:-600}
+      FAULT_DEFAULT_DURATION_SECONDS: ${FAULT_DEFAULT_DURATION_SECONDS:-300}
+      FAULT_MAX_LATENCY_SECONDS: ${FAULT_MAX_LATENCY_SECONDS:-5.0}
+      HEALTH_DB_DEGRADED_MS: ${HEALTH_DB_DEGRADED_MS:-1000}
+      SLOW_REQUEST_THRESHOLD_MS: ${SLOW_REQUEST_THRESHOLD_MS:-1000}
+    command:
+      [
+        "sh",
+        "-c",
+        "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port $${PORT:-8001} --workers 1",
+      ]
+    ports:
+      - "127.0.0.1:${DEMO_SHOP_PORT:-8001}:8001"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\", \"8001\")}/api/v1/health/live', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - sentinel_network
+
   frontend:
     build:
       context: ./frontend
@@ -75,10 +134,13 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+      demo-shop:
+        condition: service_healthy
     env_file:
       - .env
     environment:
       VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
+      VITE_DEMO_SHOP_API_URL: ${VITE_DEMO_SHOP_API_URL:-http://localhost:8001}
     ports:
       - "127.0.0.1:5173:5173"
     healthcheck:
@@ -93,6 +155,27 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - sentinel_network
+
+  traffic-generator:
+    build:
+      context: ./demo-shop
+      dockerfile: Dockerfile
+    container_name: sentinel-traffic-generator
+    profiles:
+      - traffic
+    restart: unless-stopped
+    depends_on:
+      demo-shop:
+        condition: service_healthy
+    environment:
+      DEMO_SHOP_BASE_URL: http://demo-shop:8001
+      TRAFFIC_RPS: ${TRAFFIC_RPS:-2}
+      TRAFFIC_CHECKOUT_RATIO: ${TRAFFIC_CHECKOUT_RATIO:-0.2}
+    command: ["python", "scripts/traffic_generator.py"]
     security_opt:
       - no-new-privileges:true
     networks:
