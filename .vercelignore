@@ -1,0 +1,13 @@
+/backend/
+/demo-shop/
+/executor/
+/database/
+/scripts/
+/docs/
+docker-compose.yml
+render.yaml
+*.py
+requirements.txt
+runtime.txt
+.venv/
+__pycache__/
