@@ -1,5 +1,25 @@
-"""SQLAlchemy ORM models package (reserved for Phase 1+)."""
+"""SQLAlchemy ORM models package."""
 
 from app.core.database import Base
+from app.models.incident import (
+    EvidenceKind,
+    Incident,
+    IncidentEvent,
+    IncidentEventType,
+    IncidentEvidence,
+    IncidentSeverity,
+    IncidentStatus,
+)
+from app.models.metric_sample import MetricSample
 
-__all__ = ["Base"]
+__all__ = [
+    "Base",
+    "MetricSample",
+    "Incident",
+    "IncidentEvent",
+    "IncidentEvidence",
+    "IncidentStatus",
+    "IncidentSeverity",
+    "IncidentEventType",
+    "EvidenceKind",
+]

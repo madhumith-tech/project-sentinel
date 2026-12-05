@@ -1,32 +1,32 @@
 # Architecture — Project Sentinel
 
-## Logical Independence (Sentinel vs Demo Shop)
+## Logical Independence & Monitoring Pipeline
 
-Sentinel (`backend/`) and Demo Shop (`demo-shop/`) are **strictly independent** FastAPI services sharing one PostgreSQL 16 instance with isolated databases and roles:
+Sentinel (`backend/`) and Demo Shop (`demo-shop/`) are strictly independent FastAPI services sharing one PostgreSQL 16 instance with isolated databases and roles (`sentinel_user` on `sentinel`; `demo_shop_app` on `demo_shop`).
 
 ```
-+---------------------------------------+
-|   React Operations UI (port 5173)     |
-|   /  Dashboard   /shop   /failure-lab |
-+----------+------------------+---------+
-           |                  |
-     HTTP  |                  | HTTP
-           v                  v
-+--------------------+   +-----------------------------------+
-| Sentinel Backend   |   | Demo Shop Backend (port 8001)     |
-| (port 8000)        |   | --workers 1 (in-memory faults)    |
-| User: sentinel_user|   | User: demo_shop_app               |
-+---------+----------+   +-----------------+-----------------+
-          |                                |
-          v                                v
-+--------------------+   +-----------------------------------+
-| DB: sentinel       |   | DB: demo_shop                     |
-| (CONNECT revoked   |   | products, inventory, orders,      |
-|  from PUBLIC)      |   | order_items, payments             |
-+--------------------+   +-----------------------------------+
+Demo Shop (port 8001, --workers 1)
+  ├── GET /api/v1/health
+  ├── GET /metrics
+  └── GET /api/v1/diagnostics/events
+         │  (HTTP only — Sentinel NEVER calls /api/v1/faults*)
+         ▼
+Sentinel Backend (port 8000, --workers 1)
+  ├── MetricCollector (5s async loop, 30s rate window, 6h retention)
+  ├── Detection Engine (D001–D006 pure rules over metric_samples)
+  ├── Incident Manager (incidents, incident_events, incident_evidence in DB: sentinel)
+  └── REST APIs (/api/v1/monitoring/*, /api/v1/incidents/*)
+         │
+         ▼
+React Operations UI (port 5173)
+  ├── /              Overview (Sentinel + Demo Shop + Incidents + Latest Metrics)
+  ├── /metrics       Recharts time-series + /monitoring/config thresholds
+  ├── /incidents     Filterable, paginated incident table
+  ├── /incidents/:id Detail, timeline, evidence, Acknowledge action
+  ├── /shop          Demo Shop storefront
+  └── /failure-lab   Controlled Failure Lab
 ```
 
-- **Code isolation:** `backend/` never imports `demo-shop/` and `demo-shop/` never imports `backend/`.
-- **Database isolation:** `database/init/01-init-databases.sh` revokes `CONNECT` on `sentinel` from `PUBLIC` and creates `demo_shop_app` owning only `demo_shop`. Demo Shop settings contain no Sentinel database URL.
-- **Single-worker design:** `demo-shop` runs strictly with `--workers 1` because `FaultEngine` state and the `DiagnosticsEventBuffer` (500-event ring buffer) live in process memory. Multiple workers would split fault state across processes.
-- **Telemetry boundary:** Demo Shop exposes `/metrics` (`prometheus_client`) and `/api/v1/diagnostics/events` (symptom-only messages), containing no monitoring/anomaly logic and never leaking fault IDs or fault wording into metrics/events.
+- **Why single worker (`--workers 1`) for Sentinel:** `MetricCollector` keeps its sliding cumulative snapshot `deque` and live `CollectorStatus` in process memory. Multiple workers would duplicate collection loops and split snapshot windows across processes.
+- **Fault blindness:** Sentinel never imports `demo-shop` code, never connects to `demo_shop`, and never requests `/api/v1/faults*`.
+- **Restart-safe detection:** Rules `D001`–`D006` evaluate purely from stored `metric_samples` rows in PostgreSQL.

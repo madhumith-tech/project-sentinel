@@ -56,6 +56,35 @@ class Settings(BaseSettings):
     DB_POOL_TIMEOUT: int = Field(default=5, ge=1, le=60)
     DB_CONNECT_TIMEOUT: int = Field(default=2, ge=1, le=30)
 
+    # Phase 2 Monitoring, Storage & Detection Settings
+    MONITORING_ENABLED: bool = True
+    DEMO_SHOP_BASE_URL: str = "http://demo-shop:8001"
+    MONITORING_INTERVAL_SECONDS: float = Field(default=5.0, gt=0)
+    MONITORING_REQUEST_TIMEOUT_SECONDS: float = Field(default=3.0, gt=0)
+    RATE_WINDOW_SECONDS: float = Field(default=30.0, gt=0)
+    RATE_MIN_REQUESTS: int = Field(default=5, ge=1)
+    METRIC_RETENTION_HOURS: float = Field(default=6.0, gt=0)
+    METRIC_CLEANUP_INTERVAL_SECONDS: float = Field(default=600.0, gt=0)
+
+    DETECTION_MIN_SAMPLES: int = Field(default=3, ge=1)
+    DETECTION_SUSTAIN_SECONDS: float = Field(default=15.0, gt=0)
+    DETECTION_UNAVAILABLE_SUSTAIN_SECONDS: float = Field(default=10.0, gt=0)
+    RECOVERY_CONFIRM_SECONDS: float = Field(default=30.0, gt=0)
+    DETECTION_ERROR_RATE_THRESHOLD: float = Field(default=0.20, gt=0, le=1.0)
+    DETECTION_LATENCY_P95_THRESHOLD_SECONDS: float = Field(default=1.0, gt=0)
+    DETECTION_DB_LATENCY_THRESHOLD_SECONDS: float = Field(default=0.5, gt=0)
+    DIAGNOSTIC_EVENTS_EVIDENCE_LIMIT: int = Field(default=50, ge=1, le=500)
+
+    @field_validator("DEMO_SHOP_BASE_URL")
+    @classmethod
+    def validate_demo_shop_url(cls, value: str) -> str:
+        cleaned = value.strip().rstrip("/")
+        if not (cleaned.startswith("http://") or cleaned.startswith("https://")):
+            raise ValueError(
+                f"DEMO_SHOP_BASE_URL must start with http:// or https://. Got '{value}'."
+            )
+        return cleaned
+
     @field_validator("APP_NAME", "APP_VERSION")
     @classmethod
     def validate_non_empty_string(cls, value: str) -> str:
@@ -148,6 +177,33 @@ class Settings(BaseSettings):
         self.DATABASE_URL = (
             f"postgresql+psycopg://{user}:{password}@{host}:{self.POSTGRES_PORT}/{db}"
         )
+        return self
+
+    @model_validator(mode="after")
+    def validate_monitoring_windows(self) -> "Settings":
+        if self.MONITORING_REQUEST_TIMEOUT_SECONDS >= self.MONITORING_INTERVAL_SECONDS:
+            raise ValueError(
+                "MONITORING_REQUEST_TIMEOUT_SECONDS must be strictly less than "
+                "MONITORING_INTERVAL_SECONDS."
+            )
+        if self.RATE_WINDOW_SECONDS < 2.0 * self.MONITORING_INTERVAL_SECONDS:
+            raise ValueError(
+                "RATE_WINDOW_SECONDS must be at least 2x MONITORING_INTERVAL_SECONDS."
+            )
+        min_span = (self.DETECTION_MIN_SAMPLES - 1) * self.MONITORING_INTERVAL_SECONDS
+        for field_name, window_val in (
+            ("DETECTION_SUSTAIN_SECONDS", self.DETECTION_SUSTAIN_SECONDS),
+            (
+                "DETECTION_UNAVAILABLE_SUSTAIN_SECONDS",
+                self.DETECTION_UNAVAILABLE_SUSTAIN_SECONDS,
+            ),
+            ("RECOVERY_CONFIRM_SECONDS", self.RECOVERY_CONFIRM_SECONDS),
+        ):
+            if window_val < min_span:
+                raise ValueError(
+                    f"{field_name} ({window_val}s) must be >= "
+                    f"(DETECTION_MIN_SAMPLES - 1) * MONITORING_INTERVAL_SECONDS ({min_span}s)."
+                )
         return self
 
     @property

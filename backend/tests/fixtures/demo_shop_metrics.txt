@@ -1,0 +1,152 @@
+# HELP http_requests_total Total HTTP requests handled by Demo Shop services.
+# TYPE http_requests_total counter
+http_requests_total{method="GET",route="/api/v1/health/live",service="platform",status="200"} 70.0
+http_requests_total{method="GET",route="/api/v1/products",service="product-api",status="200"} 1.0
+http_requests_total{method="GET",route="/api/v1/products/{id}",service="product-api",status="200"} 1.0
+http_requests_total{method="POST",route="/api/v1/checkout",service="payment-api",status="201"} 1.0
+# HELP http_requests_created Total HTTP requests handled by Demo Shop services.
+# TYPE http_requests_created gauge
+http_requests_created{method="GET",route="/api/v1/health/live",service="platform",status="200"} 1.7964710466734042e+09
+http_requests_created{method="GET",route="/api/v1/products",service="product-api",status="200"} 1.7964717704000084e+09
+http_requests_created{method="GET",route="/api/v1/products/{id}",service="product-api",status="200"} 1.7964717704145627e+09
+http_requests_created{method="POST",route="/api/v1/checkout",service="payment-api",status="201"} 1.7964717704729838e+09
+# HELP http_request_duration_seconds HTTP request latency in seconds.
+# TYPE http_request_duration_seconds histogram
+http_request_duration_seconds_bucket{le="0.05",route="/api/v1/health/live",service="platform"} 70.0
+http_request_duration_seconds_bucket{le="0.1",route="/api/v1/health/live",service="platform"} 70.0
+http_request_duration_seconds_bucket{le="0.25",route="/api/v1/health/live",service="platform"} 70.0
+http_request_duration_seconds_bucket{le="0.5",route="/api/v1/health/live",service="platform"} 70.0
+http_request_duration_seconds_bucket{le="1.0",route="/api/v1/health/live",service="platform"} 70.0
+http_request_duration_seconds_bucket{le="2.0",route="/api/v1/health/live",service="platform"} 70.0
+http_request_duration_seconds_bucket{le="3.5",route="/api/v1/health/live",service="platform"} 70.0
+http_request_duration_seconds_bucket{le="5.0",route="/api/v1/health/live",service="platform"} 70.0
+http_request_duration_seconds_bucket{le="7.5",route="/api/v1/health/live",service="platform"} 70.0
+http_request_duration_seconds_bucket{le="10.0",route="/api/v1/health/live",service="platform"} 70.0
+http_request_duration_seconds_bucket{le="+Inf",route="/api/v1/health/live",service="platform"} 70.0
+http_request_duration_seconds_count{route="/api/v1/health/live",service="platform"} 70.0
+http_request_duration_seconds_sum{route="/api/v1/health/live",service="platform"} 0.09821934100091312
+http_request_duration_seconds_bucket{le="0.05",route="/api/v1/products",service="product-api"} 0.0
+http_request_duration_seconds_bucket{le="0.1",route="/api/v1/products",service="product-api"} 1.0
+http_request_duration_seconds_bucket{le="0.25",route="/api/v1/products",service="product-api"} 1.0
+http_request_duration_seconds_bucket{le="0.5",route="/api/v1/products",service="product-api"} 1.0
+http_request_duration_seconds_bucket{le="1.0",route="/api/v1/products",service="product-api"} 1.0
+http_request_duration_seconds_bucket{le="2.0",route="/api/v1/products",service="product-api"} 1.0
+http_request_duration_seconds_bucket{le="3.5",route="/api/v1/products",service="product-api"} 1.0
+http_request_duration_seconds_bucket{le="5.0",route="/api/v1/products",service="product-api"} 1.0
+http_request_duration_seconds_bucket{le="7.5",route="/api/v1/products",service="product-api"} 1.0
+http_request_duration_seconds_bucket{le="10.0",route="/api/v1/products",service="product-api"} 1.0
+http_request_duration_seconds_bucket{le="+Inf",route="/api/v1/products",service="product-api"} 1.0
+http_request_duration_seconds_count{route="/api/v1/products",service="product-api"} 1.0
+http_request_duration_seconds_sum{route="/api/v1/products",service="product-api"} 0.09153754299995853
+http_request_duration_seconds_bucket{le="0.05",route="/api/v1/products/{id}",service="product-api"} 1.0
+http_request_duration_seconds_bucket{le="0.1",route="/api/v1/products/{id}",service="product-api"} 1.0
+http_request_duration_seconds_bucket{le="0.25",route="/api/v1/products/{id}",service="product-api"} 1.0
+http_request_duration_seconds_bucket{le="0.5",route="/api/v1/products/{id}",service="product-api"} 1.0
+http_request_duration_seconds_bucket{le="1.0",route="/api/v1/products/{id}",service="product-api"} 1.0
+http_request_duration_seconds_bucket{le="2.0",route="/api/v1/products/{id}",service="product-api"} 1.0
+http_request_duration_seconds_bucket{le="3.5",route="/api/v1/products/{id}",service="product-api"} 1.0
+http_request_duration_seconds_bucket{le="5.0",route="/api/v1/products/{id}",service="product-api"} 1.0
+http_request_duration_seconds_bucket{le="7.5",route="/api/v1/products/{id}",service="product-api"} 1.0
+http_request_duration_seconds_bucket{le="10.0",route="/api/v1/products/{id}",service="product-api"} 1.0
+http_request_duration_seconds_bucket{le="+Inf",route="/api/v1/products/{id}",service="product-api"} 1.0
+http_request_duration_seconds_count{route="/api/v1/products/{id}",service="product-api"} 1.0
+http_request_duration_seconds_sum{route="/api/v1/products/{id}",service="product-api"} 0.009343247000288102
+http_request_duration_seconds_bucket{le="0.05",route="/api/v1/checkout",service="payment-api"} 0.0
+http_request_duration_seconds_bucket{le="0.1",route="/api/v1/checkout",service="payment-api"} 1.0
+http_request_duration_seconds_bucket{le="0.25",route="/api/v1/checkout",service="payment-api"} 1.0
+http_request_duration_seconds_bucket{le="0.5",route="/api/v1/checkout",service="payment-api"} 1.0
+http_request_duration_seconds_bucket{le="1.0",route="/api/v1/checkout",service="payment-api"} 1.0
+http_request_duration_seconds_bucket{le="2.0",route="/api/v1/checkout",service="payment-api"} 1.0
+http_request_duration_seconds_bucket{le="3.5",route="/api/v1/checkout",service="payment-api"} 1.0
+http_request_duration_seconds_bucket{le="5.0",route="/api/v1/checkout",service="payment-api"} 1.0
+http_request_duration_seconds_bucket{le="7.5",route="/api/v1/checkout",service="payment-api"} 1.0
+http_request_duration_seconds_bucket{le="10.0",route="/api/v1/checkout",service="payment-api"} 1.0
+http_request_duration_seconds_bucket{le="+Inf",route="/api/v1/checkout",service="payment-api"} 1.0
+http_request_duration_seconds_count{route="/api/v1/checkout",service="payment-api"} 1.0
+http_request_duration_seconds_sum{route="/api/v1/checkout",service="payment-api"} 0.05371742700026516
+# HELP http_request_duration_seconds_created HTTP request latency in seconds.
+# TYPE http_request_duration_seconds_created gauge
+http_request_duration_seconds_created{route="/api/v1/health/live",service="platform"} 1.7964710466734452e+09
+http_request_duration_seconds_created{route="/api/v1/products",service="product-api"} 1.7964717704000506e+09
+http_request_duration_seconds_created{route="/api/v1/products/{id}",service="product-api"} 1.7964717704145877e+09
+http_request_duration_seconds_created{route="/api/v1/checkout",service="payment-api"} 1.796471770473026e+09
+# HELP db_query_duration_seconds Database query execution duration in seconds.
+# TYPE db_query_duration_seconds histogram
+db_query_duration_seconds_bucket{le="0.005",operation="seed_catalog"} 0.0
+db_query_duration_seconds_bucket{le="0.01",operation="seed_catalog"} 0.0
+db_query_duration_seconds_bucket{le="0.025",operation="seed_catalog"} 0.0
+db_query_duration_seconds_bucket{le="0.05",operation="seed_catalog"} 1.0
+db_query_duration_seconds_bucket{le="0.1",operation="seed_catalog"} 1.0
+db_query_duration_seconds_bucket{le="0.25",operation="seed_catalog"} 1.0
+db_query_duration_seconds_bucket{le="0.5",operation="seed_catalog"} 1.0
+db_query_duration_seconds_bucket{le="1.0",operation="seed_catalog"} 1.0
+db_query_duration_seconds_bucket{le="2.0",operation="seed_catalog"} 1.0
+db_query_duration_seconds_bucket{le="3.5",operation="seed_catalog"} 1.0
+db_query_duration_seconds_bucket{le="5.0",operation="seed_catalog"} 1.0
+db_query_duration_seconds_bucket{le="10.0",operation="seed_catalog"} 1.0
+db_query_duration_seconds_bucket{le="+Inf",operation="seed_catalog"} 1.0
+db_query_duration_seconds_count{operation="seed_catalog"} 1.0
+db_query_duration_seconds_sum{operation="seed_catalog"} 0.04632524499993451
+db_query_duration_seconds_bucket{le="0.005",operation="products_list"} 0.0
+db_query_duration_seconds_bucket{le="0.01",operation="products_list"} 0.0
+db_query_duration_seconds_bucket{le="0.025",operation="products_list"} 0.0
+db_query_duration_seconds_bucket{le="0.05",operation="products_list"} 0.0
+db_query_duration_seconds_bucket{le="0.1",operation="products_list"} 1.0
+db_query_duration_seconds_bucket{le="0.25",operation="products_list"} 1.0
+db_query_duration_seconds_bucket{le="0.5",operation="products_list"} 1.0
+db_query_duration_seconds_bucket{le="1.0",operation="products_list"} 1.0
+db_query_duration_seconds_bucket{le="2.0",operation="products_list"} 1.0
+db_query_duration_seconds_bucket{le="3.5",operation="products_list"} 1.0
+db_query_duration_seconds_bucket{le="5.0",operation="products_list"} 1.0
+db_query_duration_seconds_bucket{le="10.0",operation="products_list"} 1.0
+db_query_duration_seconds_bucket{le="+Inf",operation="products_list"} 1.0
+db_query_duration_seconds_count{operation="products_list"} 1.0
+db_query_duration_seconds_sum{operation="products_list"} 0.06796346500004802
+db_query_duration_seconds_bucket{le="0.005",operation="product_detail"} 0.0
+db_query_duration_seconds_bucket{le="0.01",operation="product_detail"} 1.0
+db_query_duration_seconds_bucket{le="0.025",operation="product_detail"} 1.0
+db_query_duration_seconds_bucket{le="0.05",operation="product_detail"} 1.0
+db_query_duration_seconds_bucket{le="0.1",operation="product_detail"} 1.0
+db_query_duration_seconds_bucket{le="0.25",operation="product_detail"} 1.0
+db_query_duration_seconds_bucket{le="0.5",operation="product_detail"} 1.0
+db_query_duration_seconds_bucket{le="1.0",operation="product_detail"} 1.0
+db_query_duration_seconds_bucket{le="2.0",operation="product_detail"} 1.0
+db_query_duration_seconds_bucket{le="3.5",operation="product_detail"} 1.0
+db_query_duration_seconds_bucket{le="5.0",operation="product_detail"} 1.0
+db_query_duration_seconds_bucket{le="10.0",operation="product_detail"} 1.0
+db_query_duration_seconds_bucket{le="+Inf",operation="product_detail"} 1.0
+db_query_duration_seconds_count{operation="product_detail"} 1.0
+db_query_duration_seconds_sum{operation="product_detail"} 0.005991831999835995
+db_query_duration_seconds_bucket{le="0.005",operation="checkout"} 0.0
+db_query_duration_seconds_bucket{le="0.01",operation="checkout"} 0.0
+db_query_duration_seconds_bucket{le="0.025",operation="checkout"} 0.0
+db_query_duration_seconds_bucket{le="0.05",operation="checkout"} 1.0
+db_query_duration_seconds_bucket{le="0.1",operation="checkout"} 1.0
+db_query_duration_seconds_bucket{le="0.25",operation="checkout"} 1.0
+db_query_duration_seconds_bucket{le="0.5",operation="checkout"} 1.0
+db_query_duration_seconds_bucket{le="1.0",operation="checkout"} 1.0
+db_query_duration_seconds_bucket{le="2.0",operation="checkout"} 1.0
+db_query_duration_seconds_bucket{le="3.5",operation="checkout"} 1.0
+db_query_duration_seconds_bucket{le="5.0",operation="checkout"} 1.0
+db_query_duration_seconds_bucket{le="10.0",operation="checkout"} 1.0
+db_query_duration_seconds_bucket{le="+Inf",operation="checkout"} 1.0
+db_query_duration_seconds_count{operation="checkout"} 1.0
+db_query_duration_seconds_sum{operation="checkout"} 0.041302414999790926
+# HELP db_query_duration_seconds_created Database query execution duration in seconds.
+# TYPE db_query_duration_seconds_created gauge
+db_query_duration_seconds_created{operation="seed_catalog"} 1.7964710443669183e+09
+db_query_duration_seconds_created{operation="products_list"} 1.7964717703982136e+09
+db_query_duration_seconds_created{operation="product_detail"} 1.796471770413809e+09
+db_query_duration_seconds_created{operation="checkout"} 1.7964717704706073e+09
+# HELP db_errors_total Total database errors encountered by Demo Shop.
+# TYPE db_errors_total counter
+db_errors_total 0.0
+# HELP db_errors_created Total database errors encountered by Demo Shop.
+# TYPE db_errors_created gauge
+db_errors_created 1.7964710441936255e+09
+# HELP checkout_total Total checkout attempts grouped by outcome.
+# TYPE checkout_total counter
+checkout_total{result="paid"} 1.0
+# HELP checkout_created Total checkout attempts grouped by outcome.
+# TYPE checkout_created gauge
+checkout_created{result="paid"} 1.7964717704711e+09

@@ -43,11 +43,12 @@ services:
     environment:
       PORT: ${PORT:-8000}
       POSTGRES_HOST: postgres
+      DEMO_SHOP_BASE_URL: ${DEMO_SHOP_BASE_URL:-http://demo-shop:8001}
     command:
       [
         "sh",
         "-c",
-        "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port $${PORT:-8000}",
+        "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port $${PORT:-8000} --workers 1",
       ]
     ports:
       - "127.0.0.1:${PORT:-8000}:8000"
@@ -141,6 +142,7 @@ services:
     environment:
       VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
       VITE_DEMO_SHOP_API_URL: ${VITE_DEMO_SHOP_API_URL:-http://localhost:8001}
+      VITE_REFRESH_INTERVAL_MS: ${VITE_REFRESH_INTERVAL_MS:-5000}
     ports:
       - "127.0.0.1:5173:5173"
     healthcheck:

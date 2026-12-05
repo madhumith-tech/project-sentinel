@@ -2,23 +2,23 @@
 
 ## Completed
 
-### Phase 0: Project Foundation (Complete)
+### Phase 0: Foundation (Complete)
 - Sentinel FastAPI backend, PostgreSQL 16 setup, Alembic baseline (`0001_baseline`), dark ops React dashboard, Docker Compose, Pytest + Vitest suites.
 
 ### Phase 1: Demo Shop & Controlled Failure Injection (Complete)
 - Independent Demo Shop FastAPI service (`demo-shop/`) with `--workers 1`, PostgreSQL schema (`products`, `inventory`, `orders`, `order_items`, `payments`), Alembic migration (`0001_initial_demo_shop`), and idempotent catalog seed (10 products, `SENT-LIM-001` stock 3).
-- Transactional checkout (`SELECT ... FOR UPDATE` in deterministic product ID order) handling `PAID` (201), `PAYMENT_FAILED` (402), insufficient stock (409), unknown product (404), and validation errors (422).
-- Dedicated `demo_shop_app` PostgreSQL role with `CONNECT` on `sentinel` revoked from `PUBLIC`.
-- Thread-safe failure-injection engine (`F001`–`F006`) with parameter/duration bounds, production refusal, background expiry watcher, lazy expiry on read, and bounded audit history.
-- Prometheus `/metrics`, symptom-only `/api/v1/diagnostics/events`, and structured JSON request logs.
-- Bounded synthetic traffic generator (`demo-shop/scripts/traffic_generator.py`) under Docker Compose `traffic` profile.
-- Extended React frontend with `react-router-dom` (`/`, `/shop`, `/failure-lab`), Demo Shop service status cards, live Shop checkout + round-trip timing, and Failure Lab confirmation & countdown UI.
+- Transactional checkout (`SELECT ... FOR UPDATE`), `demo_shop_app` DB role isolation, thread-safe failure-injection engine (`F001`–`F006`), Prometheus `/metrics`, symptom-only `/api/v1/diagnostics/events`, bounded traffic generator, and `/shop` + `/failure-lab` UI pages.
+
+### Phase 2: Monitoring, Detection & Incident Management (Complete)
+- Async non-overlapping `MetricCollector` polling Demo Shop `/metrics` and `/api/v1/health` over HTTP with sliding rate window, counter-reset detection, linear-interpolated histogram p95s, and batched `metric_samples` retention cleanup.
+- Sentinel Alembic migration `0002_monitoring_and_incidents` creating `metric_samples`, `incidents` (with partial unique active `incident_key` index), `incident_events`, and `incident_evidence`.
+- Pure threshold rule registry (`D001`–`D006`) with sustain & recovery windows, `D006` suppression during `D004`/`D005`, lifecycle state machine (`OPEN`, `ACKNOWLEDGED`, `RESOLVED`), timeline throttling, and bounded evidence capture.
+- Sentinel REST APIs under `/api/v1/monitoring/*` and `/api/v1/incidents/*` plus React Overview, Metrics (Recharts + TanStack Query), Incidents, and Incident Detail pages.
+- Reusable end-to-end verification script ([scripts/e2e_detection.py](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/scripts/e2e_detection.py)).
 
 ## Pending Phases
 
-- **Phase 2:** In-app latency monitoring and threshold-based anomaly detection.
-- **Phase 3:** Incident creation engine and evidence collection.
-- **Phase 4:** Adaption AI incident investigation integration.
-- **Phase 5:** Human-approved recovery from a fixed action registry and independent recovery verification.
-- **Phase 6:** Operations dashboard expansion.
-- **Phase 7:** End-to-end integration and Google Cloud Run deployment of the Sentinel backend.
+- **Phase 3:** Adaption AI investigation.
+- **Phase 4:** Approved recovery + RecoveryProof.
+- **Phase 5:** Remaining dashboard work.
+- **Phase 6:** Integration + Cloud Run deployment.

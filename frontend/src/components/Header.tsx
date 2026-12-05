@@ -48,7 +48,23 @@ export function Header({
               `nav-link ${isActive ? "nav-link-active" : ""}`
             }
           >
-            Dashboard
+            Overview
+          </NavLink>
+          <NavLink
+            to="/metrics"
+            className={({ isActive }) =>
+              `nav-link ${isActive ? "nav-link-active" : ""}`
+            }
+          >
+            Metrics
+          </NavLink>
+          <NavLink
+            to="/incidents"
+            className={({ isActive }) =>
+              `nav-link ${isActive ? "nav-link-active" : ""}`
+            }
+          >
+            Incidents
           </NavLink>
           <NavLink
             to="/shop"

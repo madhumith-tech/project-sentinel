@@ -10,17 +10,29 @@ from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+import httpx
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.health import router as health_router
+from app.api.incidents import router as incidents_router
+from app.api.monitoring import router as monitoring_router
 from app.core.config import Settings, configure_logging, get_settings
 from app.core.database import create_db_engine, create_session_factory
 from app.schemas.health import ErrorResponse, RootInfoResponse
+from app.services.clock import Clock, SystemClock
+from app.services.collector import HealthSnapshot, MetricCollector
+from app.services.incidents import process_detection_results
 
 logger = logging.getLogger(__name__)
 
 
-def _build_lifespan(settings: Settings):
+def _build_lifespan(
+    settings: Settings,
+    *,
+    clock: Clock,
+    http_client: httpx.AsyncClient | None = None,
+    diagnostics_fetcher=None,
+):
     """Create the FastAPI lifespan context manager bound to validated settings."""
 
     @asynccontextmanager
@@ -29,9 +41,30 @@ def _build_lifespan(settings: Settings):
         engine = create_db_engine(settings)
         session_factory = create_session_factory(engine)
 
+        def _on_cycle(collected_at, health_snapshot: HealthSnapshot | None) -> None:
+            process_detection_results(
+                session_factory,
+                settings=settings,
+                now=collected_at,
+                health=health_snapshot,
+                diagnostics_fetcher=diagnostics_fetcher,
+            )
+
+        collector = MetricCollector(
+            settings=settings,
+            session_factory=session_factory,
+            clock=clock,
+            http_client=http_client,
+            on_cycle_complete=_on_cycle,
+        )
+
         application.state.settings = settings
         application.state.db_engine = engine
         application.state.session_factory = session_factory
+        application.state.clock = clock
+        application.state.collector = collector
+
+        await collector.start()
 
         logger.info(
             "Starting %s v%s in %s environment",
@@ -42,6 +75,7 @@ def _build_lifespan(settings: Settings):
         try:
             yield
         finally:
+            await collector.stop()
             logger.info("Shutting down %s; disposing database engine", settings.APP_NAME)
             engine.dispose()
 
@@ -101,16 +135,28 @@ def _register_exception_handlers(application: FastAPI) -> None:
         )
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    *,
+    clock: Clock | None = None,
+    http_client: httpx.AsyncClient | None = None,
+    diagnostics_fetcher=None,
+) -> FastAPI:
     """Create and configure the Project Sentinel FastAPI application."""
     resolved_settings = settings if settings is not None else get_settings()
+    resolved_clock = clock or SystemClock()
     configure_logging(resolved_settings.LOG_LEVEL)
 
     application = FastAPI(
         title=resolved_settings.APP_NAME,
         description=resolved_settings.APP_DESCRIPTION,
         version=resolved_settings.APP_VERSION,
-        lifespan=_build_lifespan(resolved_settings),
+        lifespan=_build_lifespan(
+            resolved_settings,
+            clock=resolved_clock,
+            http_client=http_client,
+            diagnostics_fetcher=diagnostics_fetcher,
+        ),
     )
 
     application.add_middleware(
@@ -123,6 +169,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     _register_exception_handlers(application)
     application.include_router(health_router)
+    application.include_router(monitoring_router)
+    application.include_router(incidents_router)
 
     @application.get("/", response_model=RootInfoResponse, tags=["Meta"])
     def root(request: Request) -> RootInfoResponse:

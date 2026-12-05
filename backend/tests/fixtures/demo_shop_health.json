@@ -1,0 +1,1 @@
+{"status":"ok","service":"Project Sentinel Demo Shop","version":"0.1.0","environment":"demo","components":{"product_api":{"status":"ok"},"payment_api":{"status":"ok"},"database":{"status":"ok","latency_ms":6.11}},"timestamp":"2026-12-05T11:56:10.507493Z"}

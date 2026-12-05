@@ -1,8 +1,12 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Header } from "./components/Header";
 import { DashboardPage } from "./pages/DashboardPage";
 import { FailureLabPage } from "./pages/FailureLabPage";
+import { IncidentDetailPage } from "./pages/IncidentDetailPage";
+import { IncidentsPage } from "./pages/IncidentsPage";
+import { MetricsPage } from "./pages/MetricsPage";
 import { ShopPage } from "./pages/ShopPage";
 import { fetchSystemSnapshot } from "./services/healthApi";
 
@@ -13,7 +17,21 @@ interface HeaderMetaState {
   isLoading: boolean;
 }
 
-export function App() {
+export function createAppQueryClient(): QueryClient {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        retry: 1,
+        refetchOnWindowFocus: false,
+        refetchIntervalInBackground: false,
+      },
+    },
+  });
+}
+
+const defaultQueryClient = createAppQueryClient();
+
+export function App({ queryClient = defaultQueryClient }: { queryClient?: QueryClient }) {
   const [headerMeta, setHeaderMeta] = useState<HeaderMetaState>({
     appName: null,
     version: null,
@@ -44,24 +62,29 @@ export function App() {
   }, []);
 
   return (
-    <BrowserRouter>
-      <div className="app-shell">
-        <Header
-          appName={headerMeta.appName}
-          version={headerMeta.version}
-          environment={headerMeta.environment}
-          isLoading={headerMeta.isLoading}
-        />
-        <Routes>
-          <Route
-            path="/"
-            element={<DashboardPage onHeaderMetaUpdate={handleMetaUpdate} />}
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter>
+        <div className="app-shell">
+          <Header
+            appName={headerMeta.appName}
+            version={headerMeta.version}
+            environment={headerMeta.environment}
+            isLoading={headerMeta.isLoading}
           />
-          <Route path="/shop" element={<ShopPage />} />
-          <Route path="/failure-lab" element={<FailureLabPage />} />
-        </Routes>
-      </div>
-    </BrowserRouter>
+          <Routes>
+            <Route
+              path="/"
+              element={<DashboardPage onHeaderMetaUpdate={handleMetaUpdate} />}
+            />
+            <Route path="/metrics" element={<MetricsPage />} />
+            <Route path="/incidents" element={<IncidentsPage />} />
+            <Route path="/incidents/:id" element={<IncidentDetailPage />} />
+            <Route path="/shop" element={<ShopPage />} />
+            <Route path="/failure-lab" element={<FailureLabPage />} />
+          </Routes>
+        </div>
+      </BrowserRouter>
+    </QueryClientProvider>
   );
 }
 
