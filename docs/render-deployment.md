@@ -2,12 +2,12 @@
 
 ## 1. Inspected Architecture & Service Map
 
-| Component | Root Directory | Framework / Runtime | Entry Point | Deployed Service Type |
+| Component | Root / Context | Runtime / Build | Entry Point / Migrations | Render Service Type |
 | :--- | :--- | :--- | :--- | :--- |
-| **Sentinel Backend** | `backend` | FastAPI (`0.165.1`) + Uvicorn + SQLAlchemy + Alembic | `app.main:app` ([backend/app/main.py](../backend/app/main.py)) | **Render Web Service** (`sentinel-backend`) |
-| **Demo Shop API** | `demo-shop` | FastAPI (`0.165.1`) + Uvicorn + SQLAlchemy + Alembic | `app.main:app` ([demo-shop/app/main.py](../demo-shop/app/main.py)) | **Render Web Service** (`sentinel-demo-shop`) |
-| **Operations Frontend** | `frontend` | React 19 + TypeScript + Vite (`8.4.1`) | `src/main.tsx` ([frontend/src/main.tsx](../frontend/src/main.tsx)) | **Render Static Site** (`sentinel-frontend`) and **Vercel** ([vercel.json](../frontend/vercel.json)) |
-| **Docker Recovery Executor** | `executor` | FastAPI (`docker` CLI / `/var/run/docker.sock`) | `app.main:app` ([executor/app/main.py](../executor/app/main.py)) | Docker Compose / VM only (no Docker socket on Render managed Web Services) |
+| **Sentinel Backend** | `backend` | `runtime: docker` ([backend/Dockerfile](../backend/Dockerfile)) | `uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1`; `preDeployCommand: alembic upgrade head` | **Render Web Service** (`sentinel-backend`, `starter`) |
+| **Demo Shop API** | `demo-shop` | `runtime: docker` ([demo-shop/Dockerfile](../demo-shop/Dockerfile)) | `uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8001} --workers 1`; `preDeployCommand: alembic upgrade head` | **Render Web Service** (`sentinel-demo-shop`, `starter`) |
+| **Operations Frontend** | `frontend` | `runtime: static` (`npm ci && npm run build`) | Publish `dist` + SPA rewrite `/* -> /index.html` | **Render Static Site** (`sentinel-frontend`) & **Vercel** ([vercel.json](../frontend/vercel.json)) |
+| **Docker Recovery Executor** | `executor` | Docker Engine API (`/var/run/docker.sock`) | Incompatible with Render managed containers (not deployed on Render) | Docker Compose / VM only |
 
 ### Background Loops & Concurrency Rules
 - **WebSockets:** None used. All frontend and inter-service traffic runs over standard HTTP/REST JSON polling.
@@ -15,18 +15,14 @@
 
 ---
 
-## 2. Exact Render Build & Start Commands
+## 2. Docker & Static Blueprint Configuration
 
-Both `sentinel-backend` and `sentinel-demo-shop` use [requirements.txt](../backend/requirements.txt) (Python `3.12.8`, native wheels via `psycopg[binary]`, zero OS compiler dependencies).
+Both `sentinel-backend` and `sentinel-demo-shop` deploy via `runtime: docker` using their existing [backend/Dockerfile](../backend/Dockerfile) and [demo-shop/Dockerfile](../demo-shop/Dockerfile):
 
-- **Sentinel Backend (`rootDir: backend`):**
-  - Build command: `pip install -r requirements.txt`
-  - Start command: `alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1`
-  - Health check path: `/api/v1/health/live` (readiness with DB check: `/api/v1/health/ready`)
-- **Demo Shop (`rootDir: demo-shop`):**
-  - Build command: `pip install -r requirements.txt`
-  - Start command: `alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1`
-  - Health check path: `/api/v1/health/live` (dependency health check: `/api/v1/health`)
+- Both Dockerfiles bind `0.0.0.0` using Render's injected `$PORT` with `--workers 1` (required for in-memory collector windows and fault state).
+- Both services run `preDeployCommand: alembic upgrade head` prior to serving traffic.
+- `sentinel-backend` reaches `sentinel-demo-shop` over Render internal private networking via `fromService` `property: hostport` (`DEMO_SHOP_BASE_URL`).
+- Both PostgreSQL instances (`sentinel-postgres`, `demo-shop-postgres`) run on `plan: starter` with persistent storage (`diskSizeGB: 1`).
 
 ---
 

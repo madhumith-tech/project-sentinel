@@ -2,37 +2,29 @@ databases:
   - name: sentinel-postgres
     databaseName: sentinel
     user: sentinel_user
-    plan: free
+    plan: starter
+    diskSizeGB: 1
 
   - name: demo-shop-postgres
     databaseName: demo_shop
     user: demo_shop_app
-    plan: free
+    plan: starter
+    diskSizeGB: 1
 
 services:
   - type: web
     name: sentinel-demo-shop
-    runtime: python
-    plan: free
-    rootDir: demo-shop
-    buildCommand: pip install -r requirements.txt
-    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./demo-shop/Dockerfile
+    dockerContext: ./demo-shop
+    preDeployCommand: alembic upgrade head
     healthCheckPath: /api/v1/health/live
     envVars:
-      - key: PYTHON_VERSION
-        value: "3.12.8"
       - key: ENVIRONMENT
         value: demo
       - key: LOG_LEVEL
         value: INFO
-      - key: FAULT_INJECTION_ENABLED
-        value: "true"
-      - key: FAULT_MAX_DURATION_SECONDS
-        value: "600"
-      - key: FAULT_DEFAULT_DURATION_SECONDS
-        value: "300"
-      - key: FAULT_MAX_LATENCY_SECONDS
-        value: "5.0"
       - key: CORS_ORIGINS
         value: http://localhost:5173
       - key: CORS_ORIGIN_REGEX
@@ -57,18 +49,36 @@ services:
         fromDatabase:
           name: demo-shop-postgres
           property: password
+      - key: DB_POOL_SIZE
+        value: "5"
+      - key: DB_MAX_OVERFLOW
+        value: "5"
+      - key: DB_POOL_TIMEOUT
+        value: "5"
+      - key: DB_CONNECT_TIMEOUT
+        value: "2"
+      - key: FAULT_INJECTION_ENABLED
+        value: "true"
+      - key: FAULT_MAX_DURATION_SECONDS
+        value: "600"
+      - key: FAULT_DEFAULT_DURATION_SECONDS
+        value: "300"
+      - key: FAULT_MAX_LATENCY_SECONDS
+        value: "5.0"
+      - key: HEALTH_DB_DEGRADED_MS
+        value: "1000"
+      - key: SLOW_REQUEST_THRESHOLD_MS
+        value: "1000"
 
   - type: web
     name: sentinel-backend
-    runtime: python
-    plan: free
-    rootDir: backend
-    buildCommand: pip install -r requirements.txt
-    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    preDeployCommand: alembic upgrade head
     healthCheckPath: /api/v1/health/live
     envVars:
-      - key: PYTHON_VERSION
-        value: "3.12.8"
       - key: ENVIRONMENT
         value: demo
       - key: LOG_LEVEL
@@ -81,7 +91,7 @@ services:
         fromService:
           type: web
           name: sentinel-demo-shop
-          property: host
+          property: hostport
       - key: POSTGRES_HOST
         fromDatabase:
           name: sentinel-postgres
@@ -102,16 +112,46 @@ services:
         fromDatabase:
           name: sentinel-postgres
           property: password
+      - key: DB_POOL_SIZE
+        value: "5"
+      - key: DB_MAX_OVERFLOW
+        value: "5"
+      - key: DB_POOL_TIMEOUT
+        value: "5"
+      - key: DB_CONNECT_TIMEOUT
+        value: "2"
       - key: MONITORING_ENABLED
         value: "true"
       - key: MONITORING_INTERVAL_SECONDS
         value: "5"
       - key: MONITORING_REQUEST_TIMEOUT_SECONDS
         value: "3"
-      - key: RECOVERY_OPERATOR_TOKEN
-        generateValue: true
-      - key: RECOVERY_EXECUTOR_SHARED_SECRET
-        generateValue: true
+      - key: RATE_WINDOW_SECONDS
+        value: "30"
+      - key: RATE_MIN_REQUESTS
+        value: "5"
+      - key: METRIC_RETENTION_HOURS
+        value: "6"
+      - key: METRIC_CLEANUP_INTERVAL_SECONDS
+        value: "600"
+      - key: DETECTION_MIN_SAMPLES
+        value: "3"
+      - key: DETECTION_SUSTAIN_SECONDS
+        value: "15"
+      - key: DETECTION_UNAVAILABLE_SUSTAIN_SECONDS
+        value: "12"
+      - key: RECOVERY_CONFIRM_SECONDS
+        value: "30"
+      - key: DETECTION_ERROR_RATE_THRESHOLD
+        value: "0.20"
+      - key: DETECTION_LATENCY_P95_THRESHOLD_SECONDS
+        value: "1.0"
+      - key: DETECTION_DB_LATENCY_THRESHOLD_SECONDS
+        value: "0.5"
+      - key: DETECTION_DB_POOL_UTILIZATION_THRESHOLD
+        value: "0.80"
+      - key: DIAGNOSTIC_EVENTS_EVIDENCE_LIMIT
+        value: "50"
       - key: ADAPTION_AI_ENABLED
         value: "false"
       - key: ADAPTION_API_KEY
@@ -124,8 +164,32 @@ services:
         sync: false
       - key: GEMINI_AI_MODEL
         value: gemini-2.5-flash
+      - key: AI_AUTO_INVESTIGATE
+        value: "true"
+      - key: AI_AUTO_INVESTIGATE_DELAY_SECONDS
+        value: "20"
+      - key: RECOVERY_OPERATOR_TOKEN
+        generateValue: true
+      - key: RECOVERY_EXECUTOR_SHARED_SECRET
+        generateValue: true
+      - key: RECOVERY_REQUEST_TIMEOUT_SECONDS
+        value: "30"
+      - key: RECOVERY_APPROVAL_TTL_SECONDS
+        value: "600"
       - key: AUTONOMOUS_RECOVERY_ENABLED
         value: "false"
+      - key: RECOVERY_VERIFICATION_ENABLED
+        value: "true"
+      - key: RECOVERY_VERIFICATION_INTERVAL_SECONDS
+        value: "5"
+      - key: RECOVERY_VERIFICATION_REQUIRED_PASSES
+        value: "6"
+      - key: RECOVERY_VERIFICATION_TIMEOUT_SECONDS
+        value: "180"
+      - key: RECOVERY_VERIFICATION_MAX_RUNS
+        value: "3"
+      - key: INTELLIGENCE_ENABLED
+        value: "true"
 
   - type: web
     name: sentinel-frontend
