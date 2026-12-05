@@ -498,6 +498,15 @@ export function DashboardPage({ onHeaderMetaUpdate }: DashboardPageProps) {
           </span>
         </div>
 
+        {!demoShopReachable && demoShopSnapshot?.errorMessage && (
+          <div className="alert-banner" role="status" style={{ marginBottom: "1rem" }}>
+            <div>
+              <strong>Demo Shop Unreachable</strong>
+              <span>{demoShopSnapshot.errorMessage}</span>
+            </div>
+          </div>
+        )}
+
         <div className="overview-grid">
           <StatusCard
             title="Product API"

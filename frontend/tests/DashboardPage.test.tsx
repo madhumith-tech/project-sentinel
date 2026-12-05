@@ -178,6 +178,9 @@ describe("Project Sentinel Dashboard", () => {
       expect(
         screen.getByText(/Unconfigured \(missing VITE_DEMO_SHOP_API_URL\)/),
       ).toBeInTheDocument();
+      expect(
+        screen.getByText(/VITE_DEMO_SHOP_API_URL is not configured/),
+      ).toBeInTheDocument();
       const calledLocalhost = fetchSpy.mock.calls.some(([arg]) =>
         String(arg).includes("localhost"),
       );
