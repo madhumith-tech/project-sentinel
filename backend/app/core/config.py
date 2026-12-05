@@ -92,6 +92,13 @@ class Settings(BaseSettings):
     RECOVERY_REQUEST_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0)
     RECOVERY_APPROVAL_TTL_SECONDS: int = Field(default=600, ge=60, le=3600)
 
+    # Phase 5 Recovery Verification
+    RECOVERY_VERIFICATION_ENABLED: bool = True
+    RECOVERY_VERIFICATION_INTERVAL_SECONDS: float = Field(default=5.0, gt=0)
+    RECOVERY_VERIFICATION_REQUIRED_PASSES: int = Field(default=6, ge=1)
+    RECOVERY_VERIFICATION_TIMEOUT_SECONDS: float = Field(default=180.0, gt=0)
+    RECOVERY_VERIFICATION_MAX_RUNS: int = Field(default=3, ge=1)
+
     @field_validator("DEMO_SHOP_BASE_URL", "ADAPTION_AI_BASE_URL", "RECOVERY_EXECUTOR_URL")
     @classmethod
     def validate_http_url(cls, value: str) -> str:

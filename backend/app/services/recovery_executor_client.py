@@ -37,6 +37,9 @@ class ContainerState:
     container_name: str | None = None
     compose_project: str | None = None
     compose_service: str | None = None
+    started_at: str | None = None
+    restarting: bool | None = None
+    restart_count: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -47,6 +50,9 @@ class ContainerState:
             "container_name": self.container_name,
             "compose_project": self.compose_project,
             "compose_service": self.compose_service,
+            "started_at": self.started_at,
+            "restarting": self.restarting,
+            "restart_count": self.restart_count,
         }
 
 
@@ -145,6 +151,9 @@ class HttpRecoveryExecutorClient:
             container_name=body.get("container_name"),
             compose_project=body.get("compose_project"),
             compose_service=body.get("compose_service"),
+            started_at=body.get("started_at"),
+            restarting=body.get("restarting"),
+            restart_count=body.get("restart_count"),
         )
 
     async def execute_action(self, action: str, target: str) -> ExecutorActionResult:

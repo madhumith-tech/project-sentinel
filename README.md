@@ -7,6 +7,7 @@ Project Sentinel is an AI-powered application monitoring, incident investigation
 - **Phase 2:** In-app async monitoring collector, `metric_samples` history & retention, threshold detection engine (`D001`–`D006`), incident lifecycle (`incidents`, `incident_events`, `incident_evidence`), `/api/v1/monitoring/*` & `/api/v1/incidents/*` APIs, and Overview / Metrics / Incidents React views.
 - **Phase 3:** Read-only AI incident investigation (`investigations`, `investigation_evidence`), bounded `<= 24 KB` symptom-only evidence collection with fault-leakage stripping, Adaption AI integration + deterministic `local_fallback`, `/api/v1/investigations*` & `/api/v1/ai/status`, and Incident Detail AI report viewer.
 - **Phase 4:** Controlled recovery (`recovery_plans`, `recovery_approvals`, `recovery_executions`), deterministic planner & policy engine (`RESTART_SERVICE`, `START_SERVICE`, `NO_SAFE_ACTION`), isolated Docker `recovery-executor` service (`executor/`), human approval with `X-Operator-Token`, `/api/v1/recovery*` APIs, and Controlled Recovery UI panel on Incident Detail.
+- **Phase 5:** Automated post-recovery verification (`recovery_verifications`, `verification_observations`), 4-check streak evaluator + Phase 2 incident resolution gate, timeout verdicts (`VERIFIED`, `FAILED`, `INCONCLUSIVE`, `TIMED_OUT`), restart-safe resumption, retry endpoint, and `RecoveryVerificationPanel` UI.
 
 > **Single-Worker Requirement:** Both `backend` and `demo-shop` must run with `--workers 1` (`uvicorn app.main:app --workers 1`). Sentinel keeps its sliding cumulative metric window and collector status in process memory; Demo Shop keeps fault state and diagnostic events in process memory.
 
@@ -27,6 +28,7 @@ See [.env.example](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/.env.example
 - `VITE_REFRESH_INTERVAL_MS` (`5000`)
 - Phase 3 AI Investigation settings (`ADAPTION_AI_ENABLED`, `ADAPTION_API_KEY`, `ADAPTION_AI_BASE_URL`, `ADAPTION_AI_MODEL`, `AI_REQUEST_TIMEOUT_SECONDS`, `AI_MAX_RETRIES`, `AI_AUTO_INVESTIGATE`, `AI_AUTO_INVESTIGATE_DELAY_SECONDS`) — see [docs/ai-investigation.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/ai-investigation.md).
 - Phase 4 Controlled Recovery settings (`RECOVERY_OPERATOR_TOKEN`, `RECOVERY_EXECUTOR_URL`, `RECOVERY_EXECUTOR_SHARED_SECRET`, `RECOVERY_REQUEST_TIMEOUT_SECONDS`, `RECOVERY_APPROVAL_TTL_SECONDS`) — see [docs/autonomous-recovery.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/autonomous-recovery.md).
+- Phase 5 Recovery Verification settings (`RECOVERY_VERIFICATION_ENABLED`, `RECOVERY_VERIFICATION_INTERVAL_SECONDS`, `RECOVERY_VERIFICATION_REQUIRED_PASSES`, `RECOVERY_VERIFICATION_TIMEOUT_SECONDS`, `RECOVERY_VERIFICATION_MAX_RUNS`) — see [docs/recovery-verification.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/recovery-verification.md).
 
 ## Running with Docker Compose
 
@@ -50,6 +52,7 @@ Stop: `docker compose down` (or `docker compose down -v` to wipe database volume
 - E2E detection verification: `backend\.venv\Scripts\python.exe scripts\e2e_detection.py --baseline-seconds 180`
 - E2E AI investigation verification: `backend\.venv\Scripts\python.exe scripts\e2e_investigation.py`
 - E2E controlled recovery verification: `backend\.venv\Scripts\python.exe scripts\e2e_recovery.py`
+- E2E recovery verification (closed-loop A–D): `backend\.venv\Scripts\python.exe scripts\e2e_verification.py`
 - Adaption AI smoke test: `backend\.venv\Scripts\python.exe scripts\adaption_smoke_test.py`
 
-See [docs/monitoring-guide.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/monitoring-guide.md), [docs/detection-rules.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/detection-rules.md), [docs/ai-investigation.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/ai-investigation.md), and [docs/autonomous-recovery.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/autonomous-recovery.md) for rule thresholds, AI limits, recovery controls, and operational details.
+See [docs/monitoring-guide.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/monitoring-guide.md), [docs/detection-rules.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/detection-rules.md), [docs/ai-investigation.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/ai-investigation.md), [docs/autonomous-recovery.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/autonomous-recovery.md), and [docs/recovery-verification.md](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/docs/recovery-verification.md) for rule thresholds, AI limits, recovery controls, and verification details.

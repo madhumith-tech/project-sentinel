@@ -85,6 +85,9 @@ export function ControlledRecoveryPanel({
       queryKey: ["incident-recovery-plans", incidentId],
     });
     void queryClient.invalidateQueries({
+      queryKey: ["incident-verification", incidentId],
+    });
+    void queryClient.invalidateQueries({
       queryKey: ["incident-timeline", incidentId],
     });
     void queryClient.invalidateQueries({ queryKey: ["recovery-status"] });

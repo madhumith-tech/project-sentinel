@@ -58,6 +58,25 @@ class RecoveryExecutionStatus(str, Enum):
 
 class RecoveryVerificationStatus(str, Enum):
     NOT_VERIFIED = "NOT_VERIFIED"
+    PENDING = "PENDING"
+    VERIFYING = "VERIFYING"
+    VERIFIED = "VERIFIED"
+    FAILED = "FAILED"
+    INCONCLUSIVE = "INCONCLUSIVE"
+    TIMED_OUT = "TIMED_OUT"
+
+
+class VerificationCheckType(str, Enum):
+    CONTAINER_RUNNING = "CONTAINER_RUNNING"
+    DEMO_SHOP_HEALTH = "DEMO_SHOP_HEALTH"
+    ORIGINAL_RULE_CLEAR = "ORIGINAL_RULE_CLEAR"
+    NO_RELATED_INCIDENTS = "NO_RELATED_INCIDENTS"
+
+
+class ObservationResult(str, Enum):
+    PASS = "PASS"
+    FAIL = "FAIL"
+    UNKNOWN = "UNKNOWN"
 
 
 class RecoveryPlan(Base):
@@ -183,3 +202,89 @@ class RecoveryExecution(Base):
     )
 
     plan: Mapped[RecoveryPlan] = relationship(back_populates="execution")
+    verifications: Mapped[list[RecoveryVerification]] = relationship(
+        back_populates="execution",
+        cascade="all, delete-orphan",
+    )
+
+
+class RecoveryVerification(Base):
+    """Post-recovery verification run for a SUCCEEDED recovery execution."""
+
+    __tablename__ = "recovery_verifications"
+    __table_args__ = (
+        UniqueConstraint("execution_id", "run_number", name="uq_recovery_verifications_exec_run"),
+        Index(
+            "uq_recovery_verifications_active_execution",
+            "execution_id",
+            unique=True,
+            postgresql_where=text("status IN ('PENDING', 'VERIFYING')"),
+        ),
+        Index("ix_recovery_verifications_execution_id", "execution_id"),
+        Index("ix_recovery_verifications_incident_id", "incident_id"),
+        Index("ix_recovery_verifications_status", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    execution_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("recovery_executions.id", ondelete="CASCADE"), nullable=False
+    )
+    incident_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False
+    )
+    run_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False)
+    required_passes: Mapped[int] = mapped_column(Integer, nullable=False)
+    current_streak: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    total_checks: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    passed_checks: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    baseline_started_at: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    failure_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    deadline_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    execution: Mapped[RecoveryExecution] = relationship(back_populates="verifications")
+    observations: Mapped[list[VerificationObservation]] = relationship(
+        back_populates="verification",
+        cascade="all, delete-orphan",
+    )
+
+
+class VerificationObservation(Base):
+    """Single check observation captured during a recovery verification cycle."""
+
+    __tablename__ = "verification_observations"
+    __table_args__ = (
+        Index("ix_verification_observations_verification_id", "verification_id"),
+        Index("ix_verification_observations_observed_at", "observed_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    verification_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("recovery_verifications.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    cycle_number: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    check_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    result: Mapped[str] = mapped_column(String(16), nullable=False)
+    observed_value: Mapped[str | None] = mapped_column(Text, nullable=True)
+    expected_condition: Mapped[str] = mapped_column(Text, nullable=False)
+    evidence: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, default=dict
+    )
+    observed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+
+    verification: Mapped[RecoveryVerification] = relationship(back_populates="observations")

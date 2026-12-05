@@ -29,7 +29,11 @@
 - Isolated internal Docker executor ([executor/app/main.py](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/executor/app/main.py)) with no host port, shared secret (`X-Executor-Secret`), hardcoded `demo-shop` allowlist, and Compose label resolution.
 - Guarded recovery service & `/api/v1/recovery*` APIs with fail-closed `X-Operator-Token` auth, 10-minute approval expiry, pre-execution state re-checks, unknown-outcome timeout handling, restart `INTERRUPTED` cleanup, and Controlled Recovery UI panel ([frontend/src/components/ControlledRecoveryPanel.tsx](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/frontend/src/components/ControlledRecoveryPanel.tsx)).
 
+### Phase 5: Recovery Verification (Complete)
+- Sentinel Alembic migration `0005_recovery_verification` creating `recovery_verifications` (partial unique active index `uq_recovery_verifications_active_execution`, `uq_recovery_verifications_exec_run`) and `verification_observations`.
+- Asynchronous `VerificationWorker` ([backend/app/services/recovery_verification.py](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/backend/app/services/recovery_verification.py)) checking container stability via `recovery-executor`, Demo Shop `/api/v1/health`, Phase 2 rule clearance, and absence of newly active related incidents; enforcing `UNKNOWN` on NULL/stale/missing data, streak reset, `VERIFIED` gated on Phase 2 resolution, and terminal verdict precedence (`FAILED` > `INCONCLUSIVE` > `TIMED_OUT`).
+- Verification APIs ([backend/app/api/recovery_verification.py](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/backend/app/api/recovery_verification.py)) and side-by-side `RecoveryVerificationPanel` ([frontend/src/components/RecoveryVerificationPanel.tsx](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/frontend/src/components/RecoveryVerificationPanel.tsx)).
+
 ## Pending Phases
 
-- **Phase 5:** Automated post-recovery verification (`RecoveryProof`) + remaining dashboard work.
 - **Phase 6:** Integration + Cloud Run deployment.

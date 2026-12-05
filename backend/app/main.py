@@ -18,6 +18,7 @@ from app.api.incidents import router as incidents_router
 from app.api.investigations import router as investigations_router
 from app.api.monitoring import router as monitoring_router
 from app.api.recovery import router as recovery_router
+from app.api.recovery_verification import router as verification_router
 from app.core.config import Settings, configure_logging, get_settings
 from app.core.database import create_db_engine, create_session_factory
 from app.schemas.health import ErrorResponse, RootInfoResponse
@@ -28,6 +29,7 @@ from app.services.incidents import process_detection_results
 from app.services.investigation_worker import InvestigationWorker
 from app.services.recovery_executor_client import RecoveryExecutorClient
 from app.services.recovery_service import RecoveryService
+from app.services.recovery_verification import VerificationWorker
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +44,8 @@ def _build_lifespan(
     ai_provider_override: AIProvider | None = None,
     recovery_executor_client: RecoveryExecutorClient | None = None,
     recovery_http_client: httpx.AsyncClient | None = None,
+    verification_health_http_client: httpx.AsyncClient | None = None,
+    verification_health_probe_fn=None,
 ):
     """Create the FastAPI lifespan context manager bound to validated settings."""
 
@@ -76,12 +80,22 @@ def _build_lifespan(
             diagnostics_fetcher=diagnostics_fetcher,
             provider_override=ai_provider_override,
         )
+        verification_worker = VerificationWorker(
+            settings=settings,
+            session_factory=session_factory,
+            clock=clock,
+            executor_client=recovery_executor_client,
+            executor_http_client=recovery_http_client,
+            health_http_client=verification_health_http_client,
+            health_probe_fn=verification_health_probe_fn,
+        )
         recovery_service = RecoveryService(
             settings=settings,
             session_factory=session_factory,
             clock=clock,
             executor_client=recovery_executor_client,
             executor_http_client=recovery_http_client,
+            on_execution_succeeded=verification_worker.start_for_execution,
         )
 
         application.state.settings = settings
@@ -91,10 +105,12 @@ def _build_lifespan(
         application.state.collector = collector
         application.state.investigation_worker = investigation_worker
         application.state.recovery_service = recovery_service
+        application.state.verification_worker = verification_worker
 
         await collector.start()
         await investigation_worker.start()
         await recovery_service.start()
+        await verification_worker.start()
 
         logger.info(
             "Starting %s v%s in %s environment",
@@ -105,6 +121,7 @@ def _build_lifespan(
         try:
             yield
         finally:
+            await verification_worker.stop()
             await recovery_service.stop()
             await investigation_worker.stop()
             await collector.stop()
@@ -177,6 +194,8 @@ def create_app(
     ai_provider_override: AIProvider | None = None,
     recovery_executor_client: RecoveryExecutorClient | None = None,
     recovery_http_client: httpx.AsyncClient | None = None,
+    verification_health_http_client: httpx.AsyncClient | None = None,
+    verification_health_probe_fn=None,
 ) -> FastAPI:
     """Create and configure the Project Sentinel FastAPI application."""
     resolved_settings = settings if settings is not None else get_settings()
@@ -196,6 +215,8 @@ def create_app(
             ai_provider_override=ai_provider_override,
             recovery_executor_client=recovery_executor_client,
             recovery_http_client=recovery_http_client,
+            verification_health_http_client=verification_health_http_client,
+            verification_health_probe_fn=verification_health_probe_fn,
         ),
     )
 
@@ -213,6 +234,7 @@ def create_app(
     application.include_router(incidents_router)
     application.include_router(investigations_router)
     application.include_router(recovery_router)
+    application.include_router(verification_router)
 
     @application.get("/", response_model=RootInfoResponse, tags=["Meta"])
     def root(request: Request) -> RootInfoResponse:

@@ -36,7 +36,13 @@ class FakeContainer:
 
     @property
     def attrs(self) -> dict[str, Any]:
-        return {"State": {"Health": {"Status": self._health}}} if self._health else {}
+        state: dict[str, Any] = {
+            "StartedAt": "2026-12-05T14:00:00Z",
+            "Restarting": False,
+        }
+        if self._health:
+            state["Health"] = {"Status": self._health}
+        return {"State": state, "RestartCount": 0}
 
     def reload(self) -> None:
         return None
@@ -187,4 +193,6 @@ def test_executor_secret_allowlist_and_actions(monkeypatch: pytest.MonkeyPatch) 
     assert res2.status_code == 200
     assert res2.json()["before_state"]["status"] == "exited"
     assert res2.json()["after_state"]["status"] == "running"
+    assert res2.json()["after_state"]["started_at"] == "2026-12-05T14:00:00Z"
+    assert res2.json()["after_state"]["restarting"] is False
     assert demo_shop.actions_called[-1] == "start"

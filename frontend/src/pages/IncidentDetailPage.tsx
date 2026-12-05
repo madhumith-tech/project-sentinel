@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ControlledRecoveryPanel } from "../components/ControlledRecoveryPanel";
+import { RecoveryVerificationPanel } from "../components/RecoveryVerificationPanel";
 import {
   fetchAIStatus,
   fetchIncidentInvestigations,
@@ -593,14 +594,20 @@ export function IncidentDetailPage() {
         )}
       </section>
 
-      <ControlledRecoveryPanel
-        incidentId={incident.id}
-        incidentStatus={incident.status}
-        hasCompletedInvestigation={investigations.some(
-          (inv) => inv.status === "COMPLETED",
-        )}
-        refreshMs={refreshMs}
-      />
+      <div className="recovery-split-grid">
+        <ControlledRecoveryPanel
+          incidentId={incident.id}
+          incidentStatus={incident.status}
+          hasCompletedInvestigation={investigations.some(
+            (inv) => inv.status === "COMPLETED",
+          )}
+          refreshMs={refreshMs}
+        />
+        <RecoveryVerificationPanel
+          incidentId={incident.id}
+          refreshMs={refreshMs}
+        />
+      </div>
 
       <section aria-labelledby="timeline-heading">
         <div className="section-header">

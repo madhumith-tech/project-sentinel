@@ -18,6 +18,7 @@ from app.models.investigation import (
 )
 from app.models.metric_sample import MetricSample
 from app.models.recovery import (
+    ObservationResult,
     RecoveryAction,
     RecoveryApproval,
     RecoveryApprovalStatus,
@@ -26,7 +27,10 @@ from app.models.recovery import (
     RecoveryPlan,
     RecoveryPlanStatus,
     RecoveryRisk,
+    RecoveryVerification,
     RecoveryVerificationStatus,
+    VerificationCheckType,
+    VerificationObservation,
 )
 
 __all__ = [
@@ -51,5 +55,9 @@ __all__ = [
     "RecoveryPlan",
     "RecoveryPlanStatus",
     "RecoveryRisk",
+    "RecoveryVerification",
     "RecoveryVerificationStatus",
+    "VerificationCheckType",
+    "VerificationObservation",
+    "ObservationResult",
 ]

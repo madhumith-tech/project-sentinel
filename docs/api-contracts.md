@@ -39,7 +39,12 @@
 - `POST /recovery-plans/{id}/execute` — Re-check approval/incident/allowlist/container pre-state & queue execution (`202`, `401`/`409`/`422`/`503`).
 - `GET /recovery-plans/{id}/executions` — Execution records for plan `{id}` (`200` or `404`).
 - `GET /recoveries?limit=&offset=&status=&incident_id=` — Paginated recovery executions audit log.
-- `GET /recovery/status` — Non-secret recovery enablement, executor health, allowlisted targets, TTL, and live container states.
+- `GET /recovery/status` — Non-secret recovery enablement, executor health, allowlisted targets, TTL, and live container states (`started_at`, `restarting`, `restart_count`).
+
+### Recovery Verification (Phase 5, prefix `/api/v1`)
+- `GET /recovery-executions/{id}/verification` — Latest verification run, ordered observations, run history, and API-computed `can_retry` eligibility (`404` if execution missing).
+- `POST /recovery-executions/{id}/verification/retry` — Queue verification retry ONLY (`202`, `X-Operator-Token` required: `401`/`503`, `404` if missing, `409` if already `VERIFIED`, active, non-`SUCCEEDED`, or `MAX_RUNS` reached).
+- `GET /incidents/{id}/verification` — Latest recovery execution summary and verification run/history for incident `{id}` (`200` or `404`).
 
 ---
 

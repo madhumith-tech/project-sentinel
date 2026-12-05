@@ -345,6 +345,9 @@ async def get_recovery_status(
                     container_name=st.container_name,
                     compose_project=st.compose_project,
                     compose_service=st.compose_service,
+                    started_at=st.started_at,
+                    restarting=st.restarting,
+                    restart_count=st.restart_count,
                 )
             )
         except ExecutorError as exc:

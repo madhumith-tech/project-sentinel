@@ -49,6 +49,9 @@ class ContainerStatePayload(BaseModel):
     container_name: str | None = None
     compose_project: str | None = None
     compose_service: str | None = None
+    started_at: str | None = None
+    restarting: bool | None = None
+    restart_count: int | None = None
 
 
 class ExecuteActionResponse(BaseModel):
@@ -144,6 +147,11 @@ def _extract_state(
     state_info = attrs.get("State") or {}
     health_info = state_info.get("Health") or {}
     labels = getattr(container, "labels", {}) or {}
+    raw_restarting = state_info.get("Restarting")
+    restarting_val = bool(raw_restarting) if raw_restarting is not None else None
+    raw_restart_count = attrs.get("RestartCount")
+    restart_count_val = int(raw_restart_count) if raw_restart_count is not None else None
+    started_at_val = state_info.get("StartedAt")
     return ContainerStatePayload(
         target=target,
         exists=True,
@@ -152,6 +160,9 @@ def _extract_state(
         container_name=str(getattr(container, "name", "")).lstrip("/") or None,
         compose_project=labels.get("com.docker.compose.project", project),
         compose_service=labels.get("com.docker.compose.service", target),
+        started_at=str(started_at_val) if started_at_val else None,
+        restarting=restarting_val,
+        restart_count=restart_count_val,
     )
 
 

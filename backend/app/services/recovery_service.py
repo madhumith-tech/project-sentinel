@@ -7,7 +7,7 @@ import contextlib
 import hmac
 import logging
 from datetime import timedelta
-from typing import Any
+from typing import Any, Callable
 
 import httpx
 from sqlalchemy import desc, exists, func, select
@@ -122,6 +122,7 @@ class RecoveryService:
         clock: Clock | None = None,
         executor_client: RecoveryExecutorClient | None = None,
         executor_http_client: httpx.AsyncClient | None = None,
+        on_execution_succeeded: Callable[[int], Any] | None = None,
     ) -> None:
         self._settings = settings
         self._session_factory = session_factory
@@ -133,6 +134,7 @@ class RecoveryService:
                 settings, http_client=executor_http_client
             )
         )
+        self._on_execution_succeeded = on_execution_succeeded
         self._queue: asyncio.Queue[int] = asyncio.Queue()
         self._worker_task: asyncio.Task[None] | None = None
         self._running = False
@@ -767,7 +769,18 @@ class RecoveryService:
                         ),
                         after_state=result.after_state,
                     )
+                succeeded = exec_row.status == RecoveryExecutionStatus.SUCCEEDED.value
                 session.commit()
+
+            if succeeded and self._on_execution_succeeded is not None:
+                try:
+                    self._on_execution_succeeded(execution_id)
+                except Exception as exc:
+                    logger.warning(
+                        "Failed to enqueue verification for execution #%d: %s",
+                        execution_id,
+                        type(exc).__name__,
+                    )
 
     def _mark_failed_locked(
         self,

@@ -118,6 +118,9 @@ class ContainerStateOut(BaseModel):
     container_name: str | None = None
     compose_project: str | None = None
     compose_service: str | None = None
+    started_at: str | None = None
+    restarting: bool | None = None
+    restart_count: int | None = None
 
 
 class RecoveryStatusResponse(BaseModel):
