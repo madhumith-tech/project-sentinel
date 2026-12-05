@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { ControlledRecoveryPanel } from "../components/ControlledRecoveryPanel";
 import {
   fetchAIStatus,
   fetchIncidentInvestigations,
@@ -514,7 +515,7 @@ export function IncidentDetailPage() {
 
             <div className="status-card">
               <h4 className="fault-card-title">
-                Investigation Evidence ({invEvidenceQuery.data?.items.length ?? 0})
+                Investigation Evidence ({invEvidenceQuery.data?.items?.length ?? 0})
               </h4>
               {invEvidenceQuery.isLoading ? (
                 <p className="status-card-detail">Loading investigation evidence...</p>
@@ -591,6 +592,15 @@ export function IncidentDetailPage() {
           </div>
         )}
       </section>
+
+      <ControlledRecoveryPanel
+        incidentId={incident.id}
+        incidentStatus={incident.status}
+        hasCompletedInvestigation={investigations.some(
+          (inv) => inv.status === "COMPLETED",
+        )}
+        refreshMs={refreshMs}
+      />
 
       <section aria-labelledby="timeline-heading">
         <div className="section-header">

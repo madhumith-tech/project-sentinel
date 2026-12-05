@@ -23,8 +23,13 @@
 - Asynchronous `InvestigationWorker` with concurrency limit (`Semaphore(2)`), startup recovery (`RUNNING` → `INTERRUPTED`, `QUEUED` resumed), auto-investigation delay (`20s`), and `/api/v1/investigations*` + `/api/v1/ai/status` APIs.
 - Incident Detail AI Investigation UI panel (`frontend/src/pages/IncidentDetailPage.tsx`) with manual trigger, active polling, cited evidence inspection, fallback badge, and investigation history.
 
+### Phase 4: Controlled Recovery with Human Approval (Complete)
+- Sentinel Alembic migration `0004_incident_recoveries` creating `recovery_plans`, `recovery_approvals` (`uq_recovery_approvals_plan_id`), and `recovery_executions` (`uq_recovery_executions_plan_id`, partial unique active target index `uq_recovery_executions_active_target`).
+- Deterministic planner and policy engine ([backend/app/services/recovery_planner.py](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/backend/app/services/recovery_planner.py)) supporting only `RESTART_SERVICE` and `START_SERVICE` on allowlisted `demo-shop`, returning `NO_SAFE_ACTION` for database faults (`D004`, `D005`).
+- Isolated internal Docker executor ([executor/app/main.py](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/executor/app/main.py)) with no host port, shared secret (`X-Executor-Secret`), hardcoded `demo-shop` allowlist, and Compose label resolution.
+- Guarded recovery service & `/api/v1/recovery*` APIs with fail-closed `X-Operator-Token` auth, 10-minute approval expiry, pre-execution state re-checks, unknown-outcome timeout handling, restart `INTERRUPTED` cleanup, and Controlled Recovery UI panel ([frontend/src/components/ControlledRecoveryPanel.tsx](file:///c:/Users/madhu/OneDrive/Desktop/sentinal/frontend/src/components/ControlledRecoveryPanel.tsx)).
+
 ## Pending Phases
 
-- **Phase 4:** Approved recovery + RecoveryProof.
-- **Phase 5:** Remaining dashboard work.
+- **Phase 5:** Automated post-recovery verification (`RecoveryProof`) + remaining dashboard work.
 - **Phase 6:** Integration + Cloud Run deployment.

@@ -68,7 +68,7 @@ class Settings(BaseSettings):
 
     DETECTION_MIN_SAMPLES: int = Field(default=3, ge=1)
     DETECTION_SUSTAIN_SECONDS: float = Field(default=15.0, gt=0)
-    DETECTION_UNAVAILABLE_SUSTAIN_SECONDS: float = Field(default=10.0, gt=0)
+    DETECTION_UNAVAILABLE_SUSTAIN_SECONDS: float = Field(default=12.0, gt=0)
     RECOVERY_CONFIRM_SECONDS: float = Field(default=30.0, gt=0)
     DETECTION_ERROR_RATE_THRESHOLD: float = Field(default=0.20, gt=0, le=1.0)
     DETECTION_LATENCY_P95_THRESHOLD_SECONDS: float = Field(default=1.0, gt=0)
@@ -85,7 +85,14 @@ class Settings(BaseSettings):
     AI_AUTO_INVESTIGATE: bool = True
     AI_AUTO_INVESTIGATE_DELAY_SECONDS: float = Field(default=20.0, ge=0)
 
-    @field_validator("DEMO_SHOP_BASE_URL", "ADAPTION_AI_BASE_URL")
+    # Phase 4 Controlled Recovery & Internal Docker Executor
+    RECOVERY_OPERATOR_TOKEN: str = ""
+    RECOVERY_EXECUTOR_URL: str = "http://recovery-executor:8090"
+    RECOVERY_EXECUTOR_SHARED_SECRET: str = ""
+    RECOVERY_REQUEST_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0)
+    RECOVERY_APPROVAL_TTL_SECONDS: int = Field(default=600, ge=60, le=3600)
+
+    @field_validator("DEMO_SHOP_BASE_URL", "ADAPTION_AI_BASE_URL", "RECOVERY_EXECUTOR_URL")
     @classmethod
     def validate_http_url(cls, value: str) -> str:
         cleaned = value.strip().rstrip("/")

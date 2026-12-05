@@ -52,6 +52,11 @@ services:
       AI_MAX_RETRIES: ${AI_MAX_RETRIES:-2}
       AI_AUTO_INVESTIGATE: ${AI_AUTO_INVESTIGATE:-true}
       AI_AUTO_INVESTIGATE_DELAY_SECONDS: ${AI_AUTO_INVESTIGATE_DELAY_SECONDS:-20}
+      RECOVERY_OPERATOR_TOKEN: ${RECOVERY_OPERATOR_TOKEN:-}
+      RECOVERY_EXECUTOR_URL: ${RECOVERY_EXECUTOR_URL:-http://recovery-executor:8090}
+      RECOVERY_EXECUTOR_SHARED_SECRET: ${RECOVERY_EXECUTOR_SHARED_SECRET:-}
+      RECOVERY_REQUEST_TIMEOUT_SECONDS: ${RECOVERY_REQUEST_TIMEOUT_SECONDS:-30}
+      RECOVERY_APPROVAL_TTL_SECONDS: ${RECOVERY_APPROVAL_TTL_SECONDS:-600}
     command:
       [
         "sh",
@@ -186,6 +191,35 @@ services:
       TRAFFIC_RPS: ${TRAFFIC_RPS:-2}
       TRAFFIC_CHECKOUT_RATIO: ${TRAFFIC_CHECKOUT_RATIO:-0.2}
     command: ["python", "scripts/traffic_generator.py"]
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - sentinel_network
+
+  recovery-executor:
+    build:
+      context: ./executor
+      dockerfile: Dockerfile
+    container_name: sentinel-recovery-executor
+    restart: unless-stopped
+    environment:
+      RECOVERY_EXECUTOR_SHARED_SECRET: ${RECOVERY_EXECUTOR_SHARED_SECRET:-}
+      RECOVERY_COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME:-sentinal}
+      RECOVERY_DOCKER_TIMEOUT_SECONDS: ${RECOVERY_DOCKER_TIMEOUT_SECONDS:-15}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health/live', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
     security_opt:
       - no-new-privileges:true
     networks:

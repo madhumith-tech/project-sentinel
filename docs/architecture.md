@@ -16,14 +16,17 @@ Sentinel Backend (port 8000, --workers 1)
   ├── Detection Engine (D001–D006 pure rules over metric_samples)
   ├── Incident Manager (incidents, incident_events, incident_evidence in DB: sentinel)
   ├── InvestigationWorker (async AI queue, 20s delay, 24 KB sanitised evidence, Adaption AI / local_fallback)
-  └── REST APIs (/api/v1/monitoring/*, /api/v1/incidents/*, /api/v1/investigations*, /api/v1/ai/status)
+  ├── Controlled Recovery (deterministic planner, policy engine, single-use approvals, audit history)
+  └── REST APIs (/api/v1/monitoring/*, /api/v1/incidents/*, /api/v1/investigations*, /api/v1/ai/status, /api/v1/recovery*)
+         │  (HTTP + X-Executor-Secret, internal sentinel_network only)
+         ├──► Recovery Executor (`executor/`, port 8090 internal-only, Docker SDK, allowlisted `demo-shop` only)
          │
          ▼
 React Operations UI (port 5173)
   ├── /              Overview (Sentinel + Demo Shop + Incidents + Latest Metrics)
   ├── /metrics       Recharts time-series + /monitoring/config thresholds
   ├── /incidents     Filterable, paginated incident table
-  ├── /incidents/:id Detail, timeline, evidence, AI Investigation panel, Acknowledge action
+  ├── /incidents/:id Detail, timeline, evidence, AI Investigation panel, Controlled Recovery panel, Acknowledge action
   ├── /shop          Demo Shop storefront
   └── /failure-lab   Controlled Failure Lab
 ```

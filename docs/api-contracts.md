@@ -30,6 +30,17 @@
 - `GET /investigations/{id}/evidence` — Sanitised evidence items (`INV-EV-001`, ...) captured for `{id}` (`200` or `404`).
 - `GET /ai/status` — Active provider/model (`adaption` or `local_fallback`), `enabled`, `configured`, auto-investigate settings, active count, and latest timestamps without exposing `ADAPTION_API_KEY`.
 
+### Controlled Recovery (Phase 4, prefix `/api/v1`)
+- `POST /incidents/{id}/recovery-plans` — Generate deterministic policy-checked plan (`201`, `404` missing incident, `409` if resolved or no completed investigation, `503` if recovery disabled).
+- `GET /incidents/{id}/recovery-plans` — List recovery plans newest-first for incident `{id}` (`200` or `404`).
+- `GET /recovery-plans/{id}` — Recovery plan detail including approval & execution (`200` or `404`).
+- `POST /recovery-plans/{id}/approve` — Operator approval (`X-Operator-Token` required: `401`/`503`; body `{actor, reason?}`; `409` on expired/already decided/`NO_SAFE_ACTION`).
+- `POST /recovery-plans/{id}/reject` — Operator rejection (`X-Operator-Token` required; body `{actor, reason}`; `409` if expired/already decided).
+- `POST /recovery-plans/{id}/execute` — Re-check approval/incident/allowlist/container pre-state & queue execution (`202`, `401`/`409`/`422`/`503`).
+- `GET /recovery-plans/{id}/executions` — Execution records for plan `{id}` (`200` or `404`).
+- `GET /recoveries?limit=&offset=&status=&incident_id=` — Paginated recovery executions audit log.
+- `GET /recovery/status` — Non-secret recovery enablement, executor health, allowlisted targets, TTL, and live container states.
+
 ---
 
 ## Demo Shop Backend (`http://localhost:8001`)

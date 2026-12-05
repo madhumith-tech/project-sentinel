@@ -17,6 +17,17 @@ from app.models.investigation import (
     InvestigationTriggerType,
 )
 from app.models.metric_sample import MetricSample
+from app.models.recovery import (
+    RecoveryAction,
+    RecoveryApproval,
+    RecoveryApprovalStatus,
+    RecoveryExecution,
+    RecoveryExecutionStatus,
+    RecoveryPlan,
+    RecoveryPlanStatus,
+    RecoveryRisk,
+    RecoveryVerificationStatus,
+)
 
 __all__ = [
     "Base",
@@ -32,4 +43,13 @@ __all__ = [
     "InvestigationEvidence",
     "InvestigationStatus",
     "InvestigationTriggerType",
+    "RecoveryAction",
+    "RecoveryApproval",
+    "RecoveryApprovalStatus",
+    "RecoveryExecution",
+    "RecoveryExecutionStatus",
+    "RecoveryPlan",
+    "RecoveryPlanStatus",
+    "RecoveryRisk",
+    "RecoveryVerificationStatus",
 ]

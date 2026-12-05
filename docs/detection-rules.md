@@ -6,11 +6,11 @@ All rules evaluate purely over stored `metric_samples` rows after every collecti
 
 | Rule ID | Name | Signal(s) | Default Threshold | Sustain Window | Recovery Window | Severity | Expected Timing (5s interval) |
 |---|---|---|---|---|---|---|---|
-| `D001` | Demo Shop Unreachable | `demo_shop_up == 0` | `0` (unreachable) | `10s` | `30s` | `CRITICAL` | Detect ~10–25s / Resolve ~30–50s |
+| `D001` | Demo Shop Unreachable | `demo_shop_up == 0` | `0` (unreachable) | `12s` | `30s` | `CRITICAL` | Detect ~12–25s / Resolve ~30–50s |
 | `D002` | High HTTP Error Rate | `http_error_rate{service}` (`product-api`, `payment-api`) | `> 0.20` (20% 5xx) | `15s` | `30s` | `HIGH` | Detect ~15–45s / Resolve ~45–75s |
 | `D003` | High Response Latency | `http_latency_p95_seconds{service}` (`product-api`, `payment-api`) | `> 1.0s` | `15s` | `30s` | `MEDIUM` | Detect ~15–45s / Resolve ~45–75s |
 | `D004` | Database Latency | `db_query_latency_p95_seconds > 0.5s` OR `db_health_latency_ms > 500ms` | `> 0.5s` / `500ms` | `15s` | `30s` | `HIGH` | Detect ~15–45s / Resolve ~45–75s |
-| `D005` | Database Unavailable | `component_health{database} == 0` | `0` (unavailable) | `10s` | `30s` | `CRITICAL` | Detect ~10–25s / Resolve ~30–50s |
+| `D005` | Database Unavailable | `component_health{database} == 0` | `0` (unavailable) | `12s` | `30s` | `CRITICAL` | Detect ~12–25s / Resolve ~30–50s |
 | `D006` | Component Degraded | `component_health{comp} == 1` (`product_api`, `payment_api`, `database`) | `1` (degraded) | `15s` | `30s` | `LOW` | Suppressed if `D004` or `D005` open |
 
 ## Expected Fault-to-Incident Mapping (Failure Lab Verification)
