@@ -22,7 +22,7 @@ Both `sentinel-backend` and `sentinel-demo-shop` deploy via `runtime: docker` us
 - Both Dockerfiles bind `0.0.0.0` using Render's injected `$PORT` with `--workers 1` (required for in-memory collector windows and fault state).
 - Both services run `preDeployCommand: alembic upgrade head` prior to serving traffic.
 - `sentinel-backend` reaches `sentinel-demo-shop` over Render internal private networking via `fromService` `property: hostport` (`DEMO_SHOP_BASE_URL`).
-- Both PostgreSQL instances (`sentinel-postgres`, `demo-shop-postgres`) run on `plan: starter` with persistent storage (`diskSizeGB: 1`).
+- Both PostgreSQL instances (`sentinel-postgres`, `demo-shop-postgres`) run on `plan: basic-256mb` with persistent storage (`diskSizeGB: 1`).
 
 ---
 

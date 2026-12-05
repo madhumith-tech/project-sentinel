@@ -2,13 +2,13 @@ databases:
   - name: sentinel-postgres
     databaseName: sentinel
     user: sentinel_user
-    plan: starter
+    plan: basic-256mb
     diskSizeGB: 1
 
   - name: demo-shop-postgres
     databaseName: demo_shop
     user: demo_shop_app
-    plan: starter
+    plan: basic-256mb
     diskSizeGB: 1
 
 services:
@@ -16,8 +16,9 @@ services:
     name: sentinel-demo-shop
     runtime: docker
     plan: starter
-    dockerfilePath: ./demo-shop/Dockerfile
-    dockerContext: ./demo-shop
+    rootDir: demo-shop
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
     preDeployCommand: alembic upgrade head
     healthCheckPath: /api/v1/health/live
     envVars:
@@ -74,8 +75,9 @@ services:
     name: sentinel-backend
     runtime: docker
     plan: starter
-    dockerfilePath: ./backend/Dockerfile
-    dockerContext: ./backend
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
     preDeployCommand: alembic upgrade head
     healthCheckPath: /api/v1/health/live
     envVars:
